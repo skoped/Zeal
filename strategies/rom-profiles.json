@@ -1,0 +1,449 @@
+{
+  "version": 2,
+  "description": "Declarative coherent-virtual-device profiles per ROM family. Loaded by rootless runtime when present (or overridden via ADB at files/instances/<id>/debug/rom-profile.json). Schema v2 adds nested identity, display, waits, and strategy objects while preserving flat v1 keys for backward compatibility.",
+  "profiles": {
+    "default": {
+      "match": [],
+      "sync_timezone": true,
+      "logical_size": "1080x2400",
+      "logical_density": 440,
+      "logical_override_below_width": 720,
+      "vendor_profile": "waydroid-default",
+      "target_sdk": 35,
+      "hal_adapters": [
+        "graphics.allocator",
+        "graphics.composer",
+        "audio",
+        "keymint"
+      ],
+      "identity": {
+        "manufacturer": "Waydroid",
+        "brand": "waydroid",
+        "model": "anYemu Virtual Device",
+        "device": "waydroid_arm64",
+        "vendor_profile": "waydroid-default",
+        "target_sdk": 35,
+        "hal_adapters": [
+          "graphics.allocator",
+          "graphics.composer",
+          "audio",
+          "keymint"
+        ],
+        "props": []
+      },
+      "display": {
+        "logical_size": "1080x2400",
+        "logical_density": 440,
+        "override_below_width": 720,
+        "refresh_hz": 0
+      },
+      "waits": {
+        "init_strip_waits": [],
+        "keyguard_dismiss_attempts": 6,
+        "keyguard_dismiss_interval_ms": 3000
+      },
+      "strategy": {
+        "gralloc": "kumquat-gralloc0",
+        "allocator": "waydroid-ashmem",
+        "audio": "pulse-hal-auto"
+      },
+      "disable_packages": [
+        "com.qti.phone",
+        "com.qualcomm.qti.telephonyservice",
+        "com.android.phone"
+      ],
+      "notes": "Base profile for stock Android 15/16 GSIs running over Waydroid vendor.",
+      "init_strip_waits": [],
+      "init_props": []
+    },
+    "nothing": {
+      "match": [
+        "com.nothing.launcher",
+        "com.nothing.",
+        "NothingOS",
+        "Nothing OS",
+        "Pong"
+      ],
+      "sync_timezone": true,
+      "logical_size": "1080x2400",
+      "logical_density": 440,
+      "logical_override_below_width": 720,
+      "vendor_profile": "waydroid-a16",
+      "target_sdk": 36,
+      "hal_adapters": [
+        "graphics.allocator",
+        "graphics.composer",
+        "audio",
+        "keymint"
+      ],
+      "identity": {
+        "manufacturer": "Nothing",
+        "brand": "Nothing",
+        "model": "A065",
+        "device": "Pong",
+        "vendor_profile": "waydroid-a16",
+        "target_sdk": 36,
+        "hal_adapters": [
+          "graphics.allocator",
+          "graphics.composer",
+          "audio",
+          "keymint"
+        ],
+        "props": [
+          "ro.apex.updatable=false"
+        ]
+      },
+      "display": {
+        "logical_size": "1080x2400",
+        "logical_density": 440,
+        "override_below_width": 720,
+        "refresh_hz": 0
+      },
+      "waits": {
+        "init_strip_waits": [
+          "apexd.status",
+          "bpf.progs_loaded",
+          "odsign.verification.done"
+        ],
+        "keyguard_dismiss_attempts": 6,
+        "keyguard_dismiss_interval_ms": 3000
+      },
+      "strategy": {
+        "gralloc": "kumquat-gralloc0",
+        "allocator": "waydroid-ashmem",
+        "audio": "pulse-hal-auto"
+      },
+      "disable_packages": [
+        "com.qti.phone",
+        "com.qualcomm.qti.telephonyservice",
+        "com.android.phone",
+        "com.nothing.smartcenter",
+        "com.nothing.logkit"
+      ],
+      "notes": "Nothing OS 16 (Pong GSI): QS tiles clip below 1080px logical width; SmartCenter and LogKit crash-loop without vendor BT/SettingsProvider.",
+      "init_strip_waits": [
+        "apexd.status",
+        "bpf.progs_loaded",
+        "odsign.verification.done"
+      ],
+      "init_props": [
+        "ro.apex.updatable=false"
+      ]
+    },
+    "coloros": {
+      "match": [
+        "com.oplus.",
+        "ColorOS",
+        "PLG110",
+        "oplus"
+      ],
+      "sync_timezone": true,
+      "logical_size": "1080x2400",
+      "logical_density": 440,
+      "logical_override_below_width": 720,
+      "vendor_profile": "waydroid-a17-oplus",
+      "target_sdk": 37,
+      "hal_adapters": [
+        "graphics.allocator",
+        "graphics.composer",
+        "audio",
+        "keymint"
+      ],
+      "identity": {
+        "manufacturer": "OPPO",
+        "brand": "OPPO",
+        "model": "PLG110",
+        "device": "PLG110",
+        "vendor_profile": "waydroid-a17-oplus",
+        "target_sdk": 37,
+        "hal_adapters": [
+          "graphics.allocator",
+          "graphics.composer",
+          "audio",
+          "keymint"
+        ],
+        "props": [
+          "ro.casefolding.adjusted=1",
+          "ro.apex.updatable=false"
+        ]
+      },
+      "display": {
+        "logical_size": "1080x2400",
+        "logical_density": 440,
+        "override_below_width": 720,
+        "refresh_hz": 0
+      },
+      "waits": {
+        "init_strip_waits": [
+          "ro.casefolding.adjusted",
+          "apexd.status",
+          "keystore.module_hash.sent",
+          "odsign.key.done",
+          "odsign.verification.done",
+          "bpf.progs_loaded",
+          "kcmdline.loaded",
+          "arm64.memtag.bootctl_loaded"
+        ],
+        "keyguard_dismiss_attempts": 6,
+        "keyguard_dismiss_interval_ms": 3000
+      },
+      "strategy": {
+        "gralloc": "mapper4-passthrough",
+        "allocator": "gralloc0-wrapped",
+        "audio": "pulse-hal-7.1"
+      },
+      "disable_packages": [
+        "com.qti.phone",
+        "com.qualcomm.qti.telephonyservice",
+        "com.android.phone",
+        "com.google.android.gms"
+      ],
+      "notes": "ColorOS 17 (PLG110 GSI): strip unsatisfiable casefolding/apexd/keystore/odsign/bpf/kcmdline/memtag init waits and set casefolding/apex props.",
+      "init_strip_waits": [
+        "ro.casefolding.adjusted",
+        "apexd.status",
+        "keystore.module_hash.sent",
+        "odsign.key.done",
+        "odsign.verification.done",
+        "bpf.progs_loaded",
+        "kcmdline.loaded",
+        "arm64.memtag.bootctl_loaded"
+      ],
+      "init_props": [
+        "ro.casefolding.adjusted=1",
+        "ro.apex.updatable=false",
+        "dalvik.vm.heapsize=512m"
+      ]
+    },
+    "oneui": {
+      "match": [
+        "com.samsung.",
+        "OneUI",
+        "One UI",
+        "m3q",
+        "samsung"
+      ],
+      "sync_timezone": true,
+      "logical_size": "1080x2340",
+      "logical_density": 480,
+      "logical_override_below_width": 720,
+      "vendor_profile": "waydroid-a17-samsung",
+      "target_sdk": 37,
+      "hal_adapters": [
+        "graphics.allocator",
+        "graphics.composer",
+        "audio",
+        "keymint"
+      ],
+      "identity": {
+        "manufacturer": "samsung",
+        "brand": "samsung",
+        "model": "m3q",
+        "device": "m3q",
+        "vendor_profile": "waydroid-a17-samsung",
+        "target_sdk": 37,
+        "hal_adapters": [
+          "graphics.allocator",
+          "graphics.composer",
+          "audio",
+          "keymint"
+        ],
+        "props": [
+          "ro.apex.updatable=false",
+          "dalvik.vm.heapsize=512m",
+          "ro.casefolding.adjusted=1"
+        ]
+      },
+      "display": {
+        "logical_size": "1080x2340",
+        "logical_density": 480,
+        "override_below_width": 0,
+        "refresh_hz": 0
+      },
+      "waits": {
+        "init_strip_waits": [
+          "apexd.status",
+          "bpf.progs_loaded",
+          "odsign.key.done",
+          "odsign.verification.done",
+          "keystore.module_hash.sent",
+          "ro.casefolding.adjusted",
+          "kcmdline.loaded",
+          "arm64.memtag.bootctl_loaded",
+          "init.svc.kcmdlinemodprobe"
+        ],
+        "keyguard_dismiss_attempts": 6,
+        "keyguard_dismiss_interval_ms": 3000
+      },
+      "strategy": {
+        "gralloc": "mapper4-passthrough",
+        "allocator": "gralloc0-wrapped",
+        "audio": "pulse-hal-7.1"
+      },
+      "disable_packages": [
+        "com.google.android.gms",
+        "com.qualcomm.location",
+        "com.android.bluetooth",
+        "com.samsung.android.svcagent"
+      ],
+      "notes": "Samsung One UI 9.5 (m3q Android 17): wants wm density 480 and 1080x2340 logical size. Neutralizes 12 non-disabled non-oneshot Samsung/QTI rc services via init_disable_services; disable_packages lists only packages seen crash-looping on device: com.google.android.gms (No apex package name found), com.qualcomm.location (gnssService is null, no GNSS HAL), com.android.bluetooth (Could not open Gatt server), com.samsung.android.svcagent (StringIndexOutOfBounds at start) (Quick Share sharelive and Galaxy Store absent in ShortGSI image; location/camera/face HALs deferred).",
+      "init_strip_waits": [
+        "apexd.status",
+        "bpf.progs_loaded",
+        "odsign.key.done",
+        "odsign.verification.done",
+        "keystore.module_hash.sent",
+        "ro.casefolding.adjusted",
+        "kcmdline.loaded",
+        "arm64.memtag.bootctl_loaded",
+        "init.svc.kcmdlinemodprobe"
+      ],
+      "init_props": [
+        "ro.apex.updatable=false",
+        "dalvik.vm.heapsize=512m",
+        "ro.casefolding.adjusted=1",
+        "is_expressive_design_enabled=0"
+      ],
+      "init_disable_services": [
+        "vendor.atfwd",
+        "SMD-daemon",
+        "at_distributor",
+        "DR-daemon",
+        "BCS-daemon",
+        "imsd",
+        "perfmond",
+        "spqr_service",
+        "vendor.perfservice",
+        "qccsyshal_aidl-service",
+        "dualdard",
+        "ztd"
+      ]
+    },
+    "originos": {
+      "match": [
+        "com.vivo.",
+        "OriginOS",
+        "vivo",
+        "V2505A"
+      ],
+      "sync_timezone": true,
+      "logical_size": "1080x2400",
+      "logical_density": 440,
+      "logical_override_below_width": 720,
+      "vendor_profile": "waydroid-a16-vivo",
+      "target_sdk": 36,
+      "hal_adapters": [
+        "graphics.allocator",
+        "graphics.composer",
+        "audio",
+        "keymint"
+      ],
+      "identity": {
+        "manufacturer": "vivo",
+        "brand": "vivo",
+        "model": "OriginOS GSI",
+        "device": "vivo",
+        "vendor_profile": "waydroid-a16-vivo",
+        "target_sdk": 36,
+        "hal_adapters": [
+          "graphics.allocator",
+          "graphics.composer",
+          "audio",
+          "keymint"
+        ],
+        "props": [
+          "ro.casefolding.adjusted=1",
+          "ro.apex.updatable=false",
+          "dalvik.vm.heapsize=512m"
+        ]
+      },
+      "display": {
+        "logical_size": "1080x2400",
+        "logical_density": 440,
+        "override_below_width": 720,
+        "refresh_hz": 0
+      },
+      "waits": {
+        "init_strip_waits": [
+          "ro.casefolding.adjusted",
+          "apexd.status",
+          "keystore.module_hash.sent",
+          "odsign.key.done",
+          "odsign.verification.done",
+          "bpf.progs_loaded",
+          "kcmdline.loaded",
+          "arm64.memtag.bootctl_loaded",
+          "init.svc.kcmdlinemodprobe"
+        ],
+        "keyguard_dismiss_attempts": 6,
+        "keyguard_dismiss_interval_ms": 3000
+      },
+      "strategy": {
+        "gralloc": "mapper4-passthrough",
+        "allocator": "gralloc0-wrapped",
+        "audio": "pulse-hal-7.1"
+      },
+      "disable_packages": [
+        "com.qti.phone",
+        "com.qualcomm.qti.telephonyservice",
+        "com.android.phone"
+      ],
+      "notes": "vivo OriginOS 16 (V2505A / PD2505 AxisGSI) profile: strip unsatisfiable casefolding/apexd/keystore/odsign/bpf/kcmdline/memtag/kcmdlinemodprobe init waits and set casefolding/apex/heapsize props. Match verified on device against OneUI, NothingOS, ColorOS, and OriginOS build.prop files (instance 22222222-3333-4444-8555-666666666666).",
+      "init_strip_waits": [
+        "ro.casefolding.adjusted",
+        "apexd.status",
+        "keystore.module_hash.sent",
+        "odsign.key.done",
+        "odsign.verification.done",
+        "bpf.progs_loaded",
+        "kcmdline.loaded",
+        "arm64.memtag.bootctl_loaded",
+        "init.svc.kcmdlinemodprobe"
+      ],
+      "init_props": [
+        "ro.casefolding.adjusted=1",
+        "ro.apex.updatable=false",
+        "dalvik.vm.heapsize=512m"
+      ]
+    },
+    "derpfest": {
+      "match": [
+        "derpfest",
+        "DerpFest"
+      ],
+      "sync_timezone": true,
+      "disable_packages": [
+        "com.qti.phone",
+        "com.qualcomm.qti.telephonyservice",
+        "com.android.phone"
+      ],
+      "notes": "DerpFest 17 GSI over the A17 Samsung-style vendor: the vendor's simulated Bluetooth 1.1 HAL (RootCanal, ASan) aborts on boot, and system_server's GD HCI backend is fatal when the HAL is missing ('Unable to get a Bluetooth service after 500ms'). It also fatal-checks 'Conflicting system configuration' if the bluetooth package is removed while the feature is claimed. Drop the android.hardware.bluetooth feature and disable the vendor bluetooth-1-1 service instead.",
+      "init_disable_services": [
+        "vendor.bluetooth-1-1"
+      ],
+      "remove_features": [
+        "android.hardware.bluetooth"
+      ]
+    },
+    "risingos": {
+      "match": [
+        "rising_gsi",
+        "Rising-Revived",
+        "ro.rising."
+      ],
+      "sync_timezone": true,
+      "disable_packages": [
+        "com.qti.phone",
+        "com.qualcomm.qti.telephonyservice",
+        "com.android.phone"
+      ],
+      "notes": "RisingOS-Revived 9.0 A17 GSI over the A17 Samsung-style vendor: the vendor bluetooth@1.1-service.sim (RootCanal, ASan) aborts on boot, bluetooth app then dies with 'Failed HIDL return status not checked ... DEAD_OBJECT', RescueParty reboots the guest. Drop the android.hardware.bluetooth feature and disable the vendor bluetooth-1-1 service.",
+      "init_disable_services": [
+        "vendor.bluetooth-1-1"
+      ],
+      "remove_features": [
+        "android.hardware.bluetooth"
+      ]
+    }
+  }
+}

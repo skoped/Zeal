@@ -1,0 +1,230 @@
+package com.zeal.app.ui.viewmodel
+
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.zeal.app.data.models.NavButtonsMode
+import com.zeal.app.data.models.ScreenFit
+import com.zeal.app.data.models.VMInstance
+import com.zeal.app.data.models.VMStatus
+import com.zeal.app.data.repository.AppPreferences
+import com.zeal.app.data.repository.InstanceRepository
+import com.zeal.app.domain.VineVMManager
+import com.zeal.app.helper.GuestProtocol
+import com.zeal.app.helper.TouchPoint
+import com.zeal.app.native.VineRuntime
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
+import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+class VMDisplayViewModel @Inject constructor(
+    private val vmManager: VineVMManager,
+    private val instanceRepo: InstanceRepository,
+    prefs: AppPreferences,
+) : ViewModel() {
+
+    val navButtons: StateFlow<NavButtonsMode> = prefs.navButtons.stateIn(viewModelScope, SharingStarted.Eagerly, NavButtonsMode.HIDDEN)
+    val screenFit: StateFlow<ScreenFit> = prefs.screenFit.stateIn(viewModelScope, SharingStarted.Eagerly, ScreenFit.FILL)
+    val avoidCutout: StateFlow<Boolean> = prefs.avoidCutout.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    var instanceName by mutableStateOf("")
+        private set
+    var status by mutableStateOf(VMStatus.STOPPED)
+        private set
+    var errorText by mutableStateOf<String?>(null)
+        private set
+
+    // Guest resolution once the guest has drawn, 0 until then
+    var guestWidth by mutableStateOf(0)
+        private set
+    var guestHeight by mutableStateOf(0)
+        private set
+    var hasFrame by mutableStateOf(false)
+        private set
+
+    val isActive: Boolean get() = status == VMStatus.BOOTING || status == VMStatus.RUNNING || status == VMStatus.PAUSED
+
+    private var instance: VMInstance? = null
+    private var displayHandle = 0L
+    private var surface: Surface? = null
+    private val lock = Any()
+    private var jobs = emptyList<Job>()
+
+    fun attach(id: String) {
+        detach()
+        val statusJob = viewModelScope.launch {
+            vmManager.statusFlow(id).collect { status = it }
+        }
+        val errorJob = viewModelScope.launch {
+            vmManager.errorFlow(id).collect { errorText = it }
+        }
+        val displayJob = viewModelScope.launch(Dispatchers.Default) {
+            val found = instanceRepo.getById(id) ?: return@launch
+            instance = found
+            instanceName = found.name
+            displayLoop(found)
+        }
+        jobs = listOf(statusJob, errorJob, displayJob)
+    }
+
+    fun detach() {
+        jobs.forEach { it.cancel() }
+        jobs = emptyList()
+        closeDisplay()
+        instance = null
+        hasFrame = false
+    }
+
+    // Opens the guest's frame buffer as soon as it exists and keeps the guest size up to date.
+    // Also attaches when shared/vinefb is already present (e.g. instance started outside the app
+    // or after process recreation when DB statuses were reset to STOPPED).
+    private suspend fun displayLoop(found: VMInstance) {
+        val fbPath = vmManager.vinefbPath(found)
+        var wasActive = false
+        while (true) {
+            val active = isActive
+            if (active) wasActive = true
+            var handle = synchronized(lock) { displayHandle }
+            if (handle == 0L && VineRuntime.isLoaded && (active || File(fbPath).isFile)) {
+                handle = openDisplay(found)
+            }
+            if (handle != 0L) {
+                val info = VineRuntime.displayInfo(handle)
+                val open = info.isNotEmpty() && info[0] > 0
+                val guestFrames = if (info.size > 4) info[4] else 0L
+                val drawnFrames = if (info.size > 5) info[5] else 0L
+                hasFrame = guestFrames > 0 || drawnFrames > 0
+                if (info.size > 3 && info[2] > 0) {
+                    guestWidth = info[2].toInt()
+                    guestHeight = info[3].toInt()
+                }
+                if (!open || (wasActive && !active)) {
+                    closeDisplay()
+                    wasActive = false
+                    handle = 0L
+                }
+            }
+            delay(if (handle == 0L) OPEN_RETRY_MS else INFO_POLL_MS)
+        }
+    }
+
+    private fun openDisplay(found: VMInstance): Long {
+        val handle = VineRuntime.openDisplay(vmManager.vinefbPath(found))
+        if (handle == 0L) return 0L
+        VineRuntime.setDisplayFrameRate(handle, found.refreshHz)
+        synchronized(lock) {
+            if (displayHandle != 0L) {
+                VineRuntime.closeDisplay(handle)
+                return displayHandle
+            }
+            displayHandle = handle
+            surface?.let {
+                VineRuntime.attachSurface(handle, it)
+                VineRuntime.startRendering(handle)
+            }
+        }
+        return handle
+    }
+
+    private fun closeDisplay() {
+        synchronized(lock) {
+            val handle = displayHandle
+            if (handle != 0L) {
+                VineRuntime.stopRendering(handle)
+                VineRuntime.detachSurface(handle)
+                VineRuntime.closeDisplay(handle)
+                displayHandle = 0L
+            }
+        }
+        hasFrame = false
+    }
+
+    fun onSurfaceReady(newSurface: Surface) {
+        synchronized(lock) {
+            surface = newSurface
+            if (displayHandle != 0L) {
+                VineRuntime.attachSurface(displayHandle, newSurface)
+                VineRuntime.startRendering(displayHandle)
+            }
+        }
+    }
+
+    fun onSurfaceDestroyed() {
+        synchronized(lock) {
+            if (displayHandle != 0L) {
+                VineRuntime.stopRendering(displayHandle)
+                VineRuntime.detachSurface(displayHandle)
+            }
+            surface = null
+        }
+    }
+
+    private var lastTouchDownMs = 0L
+
+    fun onTouch(action: Int, actionIndex: Int, points: List<TouchPoint>) {
+        val id = instance?.id ?: return
+        if (action == GuestProtocol.ACTION_DOWN) {
+            // Touches from the host are not wake events in the guest: after its screen timeout
+            // the guest stays asleep and drops them. A wake key before a new gesture, sent
+            // only after a pause, brings it back (the tap itself wakes, the next one interacts).
+            val now = SystemClock.uptimeMillis()
+            if (now - lastTouchDownMs > WAKE_IDLE_MS) {
+                viewModelScope.launch { vmManager.pressKey(id, KeyEvent.KEYCODE_WAKEUP) }
+            }
+            lastTouchDownMs = now
+        }
+        vmManager.sendTouch(id, action, actionIndex, points)
+    }
+
+    fun pressBack() = pressKey(KeyEvent.KEYCODE_BACK)
+
+    fun pressHome() = pressKey(KeyEvent.KEYCODE_HOME)
+
+    fun pressRecents() = pressKey(KeyEvent.KEYCODE_APP_SWITCH)
+
+    // Volume keys go to the guest while it runs; it makes its own repeats
+    fun onHardwareKey(event: KeyEvent): Boolean {
+        if (event.keyCode !in GUEST_KEYS || !isActive) return false
+        val id = instance?.id ?: return false
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) vmManager.sendKey(id, event.keyCode, true)
+            KeyEvent.ACTION_UP -> vmManager.sendKey(id, event.keyCode, false)
+        }
+        return true
+    }
+
+    fun pressKey(keycode: Int) {
+        val id = instance?.id ?: return
+        viewModelScope.launch { vmManager.pressKey(id, keycode) }
+    }
+
+    fun stopInstance() {
+        val current = instance ?: return
+        vmManager.stopInstance(current)
+    }
+
+    override fun onCleared() {
+        closeDisplay()
+        super.onCleared()
+    }
+
+    companion object {
+        private const val OPEN_RETRY_MS = 500L
+        private const val INFO_POLL_MS = 400L
+        private const val WAKE_IDLE_MS = 5_000L
+        private val GUEST_KEYS = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE)
+    }
+}
