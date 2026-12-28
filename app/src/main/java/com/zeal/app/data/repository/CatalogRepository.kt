@@ -105,8 +105,9 @@ class CatalogRepository @Inject constructor(
                     images = images,
                 )
                 onProgress(CatalogUpdate("Installing ROM…", if (totalBoth != null) 0.98f else null))
-                romRepo.importLocalRom(vrom).getOrThrow()
+                val rom = romRepo.importLocalRom(vrom).getOrThrow()
                 onProgress(CatalogUpdate("Installed LineageOS 20.", 1f))
+                rom
             } finally {
                 workDir.deleteRecursively()
             }
