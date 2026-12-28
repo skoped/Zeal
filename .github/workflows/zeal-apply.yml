@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: zeal-apply-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   apk:
@@ -25,13 +25,14 @@ jobs:
         run: |
           set -e
           shopt -s nullglob
-          parts=(zeal/inbox/*)
+          parts=(zeal/inbox/phase2.b64.*)
           if [ ${#parts[@]} -eq 0 ]; then
             echo "::error::No patch parts in zeal/inbox"
             exit 1
           fi
           echo "Patch parts: ${parts[*]}"
-          cat "${parts[@]}" | gzip -dc > /tmp/zeal-inbox.patch
+          cat "${parts[@]}" | tr -d ' \t\r\n' | base64 -d > /tmp/zeal-inbox.gz
+          gzip -dc /tmp/zeal-inbox.gz > /tmp/zeal-inbox.patch
           git apply --index --whitespace=nowarn /tmp/zeal-inbox.patch
           rm -f zeal/inbox/*
           git config user.name "skoped"
@@ -145,8 +146,6 @@ jobs:
 
       - name: Build GPU acceleration libs (graphics=gfxstream)
         if: steps.gpu_restore.outputs.hit != 'true'
-        # Optional acceleration libs: failures upload gpu-build.log and do not
-        # block the APK build (it runs without gfxstream when unavailable).
         continue-on-error: true
         run: |
           set -o pipefail
@@ -178,6 +177,7 @@ jobs:
           name: gpu-build-log
           path: gpu-build.log
           if-no-files-found: ignore
+
       - name: Hosted native tests
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq e2fsprogs zlib1g-dev
