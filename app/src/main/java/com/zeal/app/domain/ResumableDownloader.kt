@@ -250,9 +250,13 @@ class ResumableDownloader(
         } catch (e: IOException) {
             // A cancelled coroutine throws CancellationException here, which is not an IOException
             context.ensureActive()
-            return Attempt.Failed(
-                if (stalled.get()) "no new data for ${formatStall()}" else e.message?.takeIf { it.isNotBlank() } ?: "connection failed",
-            )
+            val message = e.message?.takeIf { it.isNotBlank() } ?: "connection failed"
+            val why = when {
+                stalled.get() -> "no new data for ${formatStall()}"
+                e is java.io.EOFException || message.contains("unexpected end of stream", ignoreCase = true) -> "connection closed early"
+                else -> message
+            }
+            return Attempt.Failed(why)
         } finally {
             watchdog.cancel(false)
             cancelHook?.dispose()
@@ -275,11 +279,13 @@ class ResumableDownloader(
         return Pair(start, total)
     }
 
+    // ETag wins when both sides have one; Last-Modified is the fallback
     private fun validatorMatches(stored: StoredMeta, response: Response): Boolean {
         val etag = response.header("ETag")
         val lastModified = response.header("Last-Modified")
-        return (stored.etag != null && etag != null && stored.etag == etag) ||
-            (stored.lastModified != null && lastModified != null && stored.lastModified == lastModified)
+        if (stored.etag != null && etag != null) return stored.etag == etag
+        if (stored.lastModified != null && lastModified != null) return stored.lastModified == lastModified
+        return false
     }
 
     private fun writeMeta(file: File, etag: String?, lastModified: String?, total: Long) {
