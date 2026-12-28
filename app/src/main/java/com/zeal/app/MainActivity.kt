@@ -56,6 +56,7 @@ import com.zeal.app.ui.screens.LicensesScreen
 import com.zeal.app.ui.screens.MonitorScreen
 import com.zeal.app.ui.screens.ROMDetailScreen
 import com.zeal.app.ui.screens.ROMsScreen
+import com.zeal.app.ui.screens.GsiImportDialog
 import com.zeal.app.ui.screens.RawImageImportDialog
 import com.zeal.app.ui.screens.SettingsScreen
 import com.zeal.app.ui.screens.VMDisplayScreen
@@ -186,6 +187,7 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
                 val uiState by vm.uiState.collectAsStateWithLifecycle()
                 val importError by vm.importError.collectAsStateWithLifecycle()
                 val rawImport by vm.rawImport.collectAsStateWithLifecycle()
+                val gsiImport by vm.gsiImport.collectAsStateWithLifecycle()
                 RawImageImportDialog(
                     state = rawImport,
                     onPickSystem = vm::pickSystemImage,
@@ -195,6 +197,20 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
                     onStart = vm::startRawImport,
                     onClose = vm::closeRawImport,
                 )
+                GsiImportDialog(
+                    state = gsiImport,
+                    onPickSystem = vm::pickGsiSystem,
+                    onPickVendor = vm::pickGsiVendor,
+                    onClearVendor = vm::clearGsiVendor,
+                    onPickManifest = vm::pickGsiManifest,
+                    onName = vm::setGsiName,
+                    onAndroidVersion = vm::setGsiAndroidVersion,
+                    onApiLevel = vm::setGsiApiLevel,
+                    onAbis = vm::setGsiAbis,
+                    onDescription = vm::setGsiDescription,
+                    onStart = vm::startGsiImport,
+                    onClose = vm::closeGsiImport,
+                )
                 ROMsScreen(
                     roms = uiState.roms,
                     downloadProgress = uiState.downloadProgress,
@@ -203,6 +219,7 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
                     onROMDetail = { navController.navigate(Screen.ROMDetail.createRoute(it.id)) },
                     onImportRom = vm::importLocalRom,
                     onImportSystemImage = vm::openRawImport,
+                    onImportGsi = vm::openGsiImport,
                     importError = importError,
                     onImportErrorShown = vm::clearImportError,
                     isLoading = uiState.isLoading,

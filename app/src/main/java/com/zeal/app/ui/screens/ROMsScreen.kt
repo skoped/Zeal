@@ -5,7 +5,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +28,7 @@ import com.zeal.app.data.models.DownloadProgress
 import com.zeal.app.data.models.ROMDownloadState
 import com.zeal.app.data.models.ROMImage
 import com.zeal.app.data.repository.PickedFile
+import com.zeal.app.ui.viewmodel.GsiImportUiState
 import com.zeal.app.ui.viewmodel.RawImportUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -38,6 +41,7 @@ fun ROMsScreen(
     onROMDetail: (ROMImage) -> Unit,
     onImportRom: (Uri) -> Unit,
     onImportSystemImage: () -> Unit,
+    onImportGsi: () -> Unit,
     importError: String?,
     onImportErrorShown: () -> Unit,
     isLoading: Boolean,
@@ -62,6 +66,7 @@ fun ROMsScreen(
                 title = { Text("ROMs") },
                 actions = {
                     TextButton(onClick = onImportSystemImage) { Text("Import system.img") }
+                    TextButton(onClick = onImportGsi) { Text("GSI box") }
                     IconButton(onClick = { pickRomLauncher.launch(arrayOf("*/*")) }) {
                         Icon(Icons.Outlined.FileOpen, contentDescription = "Import a .vrom file from storage")
                     }
@@ -382,7 +387,7 @@ fun RawImageImportDialog(
                         onClear = onClearVendor,
                     )
                     Text(
-                        "The image is copied into VineOS, so both copies need space during the import. What happens to the originals after that?",
+                        "The image is copied into Zeal, so both copies need space during the import. What happens to the originals after that?",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     OriginalsChoice("Delete them once the copy is checked", "Uses the space once", state.removeOriginals == true) {
@@ -395,6 +400,107 @@ fun RawImageImportDialog(
         },
         confirmButton = {
             if (progress == null) TextButton(onClick = onStart, enabled = state.canStart) { Text("Import") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun GsiImportDialog(
+    state: GsiImportUiState,
+    onPickSystem: (Uri) -> Unit,
+    onPickVendor: (Uri) -> Unit,
+    onClearVendor: () -> Unit,
+    onPickManifest: (Uri) -> Unit,
+    onName: (String) -> Unit,
+    onAndroidVersion: (String) -> Unit,
+    onApiLevel: (String) -> Unit,
+    onAbis: (String) -> Unit,
+    onDescription: (String) -> Unit,
+    onStart: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val systemPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(onPickSystem) }
+    val vendorPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(onPickVendor) }
+    val manifestPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(onPickManifest) }
+    if (!state.open) return
+
+    val progress = state.progress
+    AlertDialog(
+        onDismissRequest = { if (progress == null) onClose() },
+        title = { Text("Make a GSI box (.vrom)") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (progress != null) {
+                    LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "${progress.step} (${(progress.fraction * 100).toInt()}%)",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    PickedImageRow("system.img", state.system, "Required", onPick = { systemPicker.launch(arrayOf("*/*")) })
+                    PickedImageRow(
+                        "vendor.img",
+                        state.vendor,
+                        "Optional",
+                        onPick = { vendorPicker.launch(arrayOf("*/*")) },
+                        onClear = onClearVendor,
+                    )
+                    PickedImageRow(
+                        "gsi-manifest.json",
+                        state.manifestFile,
+                        "Optional: load fields from a manifest file",
+                        onPick = { manifestPicker.launch(arrayOf("*/*")) },
+                    )
+                    OutlinedTextField(
+                        value = state.name,
+                        onValueChange = onName,
+                        label = { Text("Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = state.androidVersion,
+                        onValueChange = onAndroidVersion,
+                        label = { Text("Android version (for example 13)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = state.apiLevel,
+                        onValueChange = onApiLevel,
+                        label = { Text("API level (for example 33)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = state.abis,
+                        onValueChange = onAbis,
+                        label = { Text("ABIs, comma separated") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = state.description,
+                        onValueChange = onDescription,
+                        label = { Text("Description (optional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "The box is a .vrom with manifest.json, system.img and optional vendor.img. " +
+                            "It stores the SHA-256 of each image. system.img must be ext4 or an Android sparse image of ext4.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    state.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        },
+        confirmButton = {
+            if (progress == null) TextButton(onClick = onStart, enabled = state.canStart) { Text("Make .vrom") }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
     )

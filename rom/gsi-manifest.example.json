@@ -1,0 +1,7 @@
+{
+  "name": "AOSP GSI 13",
+  "androidVersion": "13",
+  "apiLevel": 33,
+  "abis": ["arm64-v8a"],
+  "description": "Plain AOSP GSI packed as a .vrom box"
+}

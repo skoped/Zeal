@@ -10,6 +10,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.zip.CRC32
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -157,12 +158,13 @@ class PropScanner {
     }
 }
 
-data class ImageInfo(val size: Long, val sha256: String, val format: ImageFormat, val props: ImageProps)
+data class ImageInfo(val size: Long, val sha256: String, val format: ImageFormat, val props: ImageProps, val crc32: Long = 0)
 
 // Streams a raw or sparse image, expanding a sparse one on the way so the sparse form never lands on disk.
 // `out` is null to only hash. The native expander (sparse_image.cpp) is file to file and has no JNI entry, hence this one.
 class ImageReader(private val name: String, private val out: RandomAccessFile?, private val onBytes: (Long) -> Unit = {}) {
     private val digest = MessageDigest.getInstance("SHA-256")
+    private val crc = CRC32()
     private val scanner = PropScanner()
     private val head = ByteArray(RawImages.HEADER_BYTES)
     private var written = 0L
@@ -190,7 +192,7 @@ class ImageReader(private val name: String, private val out: RandomAccessFile?, 
         scanner.flush()
         out?.setLength(written)
         out?.fd?.sync()
-        return ImageInfo(written, digest.digest().toHex(), format ?: checkHead(), scanner.props)
+        return ImageInfo(written, digest.digest().toHex(), format ?: checkHead(), scanner.props, crc.value)
     }
 
     private fun expand(input: DataInputStream, sparse: SparseHeader) {
@@ -265,6 +267,7 @@ class ImageReader(private val name: String, private val out: RandomAccessFile?, 
     private fun account(data: ByteArray, len: Int) {
         if (written < head.size) System.arraycopy(data, 0, head, written.toInt(), minOf(len, head.size - written.toInt()))
         digest.update(data, 0, len)
+        crc.update(data, 0, len)
         written += len
         if (format == null && written >= head.size) format = checkHead()
         onBytes(written)

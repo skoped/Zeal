@@ -8,11 +8,15 @@ import android.provider.OpenableColumns
 import com.zeal.app.data.models.DownloadProgress
 import com.zeal.app.data.models.ROMDownloadState
 import com.zeal.app.data.models.ROMImage
+import com.zeal.app.domain.GsiBoxImporter
+import com.zeal.app.domain.GsiManifest
+import com.zeal.app.domain.GsiManifestParser
 import com.zeal.app.domain.ImageSource
 import com.zeal.app.domain.ProvisionProgress
 import com.zeal.app.domain.RawRomStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -42,6 +46,7 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
     private val localRomsFile = File(romsDir, "local_roms.json")
     private val rawRoms = RawRomStore(romsDir, File(context.filesDir, "instances")) { StatFs(romsDir.path).availableBytes }
         .also { it.removeUnfinished() }
+    private val gsiImporter = GsiBoxImporter()
     private val json = Json { ignoreUnknownKeys = true }
     private val verifyCache = ConcurrentHashMap<String, Boolean>()
 
@@ -222,6 +227,63 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
         }
     }
 
+    // Reads a picked manifest file (gsi-manifest.json) as text, with a small size limit
+    suspend fun readManifestText(file: PickedFile): String = withContext(Dispatchers.IO) {
+        val bytes = context.contentResolver.openInputStream(file.uri)?.use { input ->
+            val buf = ByteArray(MAX_MANIFEST_BYTES + 1)
+            var n = 0
+            while (n < buf.size) {
+                val r = input.read(buf, n, buf.size - n)
+                if (r < 0) break
+                n += r
+            }
+            buf.copyOf(n)
+        } ?: throw IOException("Could not open ${file.name}")
+        if (bytes.size > MAX_MANIFEST_BYTES) {
+            throw IOException("${file.name} is too large to be a GSI manifest (the limit is 64 KB).")
+        }
+        String(bytes, Charsets.UTF_8)
+    }
+
+    // Packs a raw GSI system.img (+ optionally vendor.img) and a validated manifest into a .vrom box,
+    // then registers it as a local ROM like any other imported .vrom
+    suspend fun importGsiBox(
+        manifest: GsiManifest,
+        system: PickedFile,
+        vendor: PickedFile?,
+        onProgress: (ProvisionProgress) -> Unit,
+    ): Result<ROMImage> = withContext(Dispatchers.IO) {
+        val cleaned = try {
+            GsiManifestParser.validate(manifest)
+        } catch (e: Exception) {
+            return@withContext Result.failure(e)
+        }
+        val id = "gsi-${UUID.randomUUID()}"
+        val out = File(romsDir, "$id.vrom")
+        val tmpDir = File(romsDir, ".$id.importing")
+        try {
+            gsiImporter.import(
+                manifest = cleaned,
+                system = source(system),
+                vendor = vendor?.let { source(it) },
+                output = out,
+                tempDir = tmpDir,
+                freeBytes = StatFs(romsDir.path).availableBytes,
+                onProgress = onProgress,
+                checkCancelled = { ensureActive() },
+            )
+            importLocalRom(out).also { if (it.isFailure) out.delete() }
+        } catch (e: CancellationException) {
+            out.delete()
+            throw e
+        } catch (e: Exception) {
+            out.delete()
+            Result.failure(e)
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+
     private fun source(file: PickedFile) = ImageSource(file.name, file.size) {
         context.contentResolver.openInputStream(file.uri) ?: error("Could not open ${file.name}")
     }
@@ -258,7 +320,7 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
                 displayName = entry.displayName,
                 androidVersion = entry.androidVersion,
                 apiLevel = entry.apiLevel,
-                description = "Imported from device storage",
+                description = entry.description.ifBlank { "Imported from device storage" },
                 downloadUrl = "",
                 sha256 = digest.digest().joinToString("") { "%02x".format(it) },
                 sizeBytes = dest.length(),
@@ -302,7 +364,7 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
                 displayName = entry.displayName,
                 androidVersion = entry.androidVersion,
                 apiLevel = entry.apiLevel,
-                description = "Installed from the Try UI catalog",
+                description = entry.description.ifBlank { "Imported into Zeal" },
                 downloadUrl = "",
                 sha256 = hashFile(dest),
                 sizeBytes = dest.length(),
@@ -392,12 +454,14 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
         val androidVersion: String,
         val apiLevel: Int,
         val supportedAbis: List<String>,
+        val description: String = "",
         val has32BitSupport: Boolean = false,
         val releaseDate: String = "",
     )
 
     companion object {
         private const val MANIFEST_URL = "https://vineos.hexadecinull.dpdns.org/roms/manifest.json"
+        private const val MAX_MANIFEST_BYTES = 64 * 1024
         private const val BUFFER_SIZE = 64 * 1024
         private const val PROGRESS_INTERVAL_MS = 250L
         private const val MB = 1024L * 1024L
