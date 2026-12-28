@@ -167,7 +167,8 @@ class GsiBoxImporterTest {
             Chunk(0xCAC2, 1, ByteArray(4)),
             Chunk(0xCAC3, 1),
         )
-        val expected = raw + ByteArray(BLOCK) { fill[it % 4] } + ByteArray(3 * BLOCK)
+        val fillBlock = ByteArray(BLOCK) { fill[it % 4] }
+        val expected = raw + fillBlock + ByteArray(BLOCK) + fillBlock + ByteArray(BLOCK)
 
         runImport(source("system.img", image))
 
