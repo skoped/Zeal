@@ -233,6 +233,7 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
                 CatalogScreen(
                     runState = runState,
                     onQuickRun = vm::quickRunLineage,
+                    onCancel = vm::cancel,
                     onOpenRoms = { navController.navigate(Screen.ROMs.route) },
                     onClearError = vm::clearError,
                     modifier = Modifier.fillMaxSize(),

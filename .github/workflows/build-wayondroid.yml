@@ -181,10 +181,10 @@ jobs:
             sh app/src/main/cpp/tests/native/run_utils_tests.sh
           fi
 
-      - name: Host unit tests (GSI importer, manifest, raw ROM)
+      - name: Host unit tests (GSI importer, manifest, raw ROM, catalog download)
         run: |
           set -o pipefail
-          ./gradlew :app:testDebugUnitTest --tests "com.zeal.app.domain.GsiBoxImporterTest" --tests "com.zeal.app.domain.GsiManifestTest" --tests "com.zeal.app.domain.RawRomTest" --no-daemon --stacktrace 2>&1 | tee unit.log
+          ./gradlew :app:testDebugUnitTest --tests "com.zeal.app.domain.GsiBoxImporterTest" --tests "com.zeal.app.domain.GsiManifestTest" --tests "com.zeal.app.domain.RawRomTest" --tests "com.zeal.app.domain.ResumableDownloaderTest" --tests "com.zeal.app.domain.ResumableDownloaderRetryTest" --tests "com.zeal.app.domain.CatalogArchiveTest" --no-daemon --stacktrace 2>&1 | tee unit.log
 
       - name: Fetch guest browser (FOSS Browser, F-Droid)
         run: bash scripts/rootless/fetch-browser.sh --lib-so

@@ -109,6 +109,7 @@ private val uiCatalog = listOf(
 fun CatalogScreen(
     runState: CatalogRunState,
     onQuickRun: () -> Unit,
+    onCancel: () -> Unit,
     onOpenRoms: () -> Unit,
     onClearError: () -> Unit,
     modifier: Modifier = Modifier,
@@ -186,6 +187,11 @@ fun CatalogScreen(
                                 if (fraction != null) {
                                     LinearProgressIndicator(
                                         progress = { fraction.coerceIn(0f, 1f) },
+                                        color = if (runState.retrying) {
+                                            MaterialTheme.colorScheme.tertiary
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 } else {
@@ -194,6 +200,13 @@ fun CatalogScreen(
                                         strokeWidth = 2.dp,
                                     )
                                 }
+                            }
+                            is CatalogRunState.Cancelled -> {
+                                Text(
+                                    runState.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
                             }
                             is CatalogRunState.Success -> {
                                 Text(
@@ -212,6 +225,11 @@ fun CatalogScreen(
                                 Icon(Icons.Filled.Download, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
                                 Text(if (runState is CatalogRunState.Success) "Install again" else "Download & Install")
+                            }
+                            if (running) {
+                                FilledTonalButton(onClick = onCancel) {
+                                    Text("Cancel")
+                                }
                             }
                             FilledTonalButton(onClick = onOpenRoms) {
                                 Text("Open ROMs")
