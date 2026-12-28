@@ -60,7 +60,11 @@ jobs:
       - name: Use stable CI debug keystore
         run: |
           mkdir -p ~/.android
-          cp ci/test-debug.keystore ~/.android/debug.keystore
+          if [ -f ci/test-debug.keystore ]; then
+            cp ci/test-debug.keystore ~/.android/debug.keystore
+          else
+            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
 
       - name: Install Android SDK 37, build-tools, NDK, CMake
         run: |
@@ -217,9 +221,9 @@ jobs:
           PROPS
             echo "Using release signing keystore from repository secrets."
           else
-            echo "::notice::RELEASE_KEYSTORE_BASE64 secret not set; falling back to ci/test-debug.keystore for release signing."
+            echo "::notice::RELEASE_KEYSTORE_BASE64 secret not set; falling back to the CI debug keystore for release signing."
             cat > keystore.properties <<PROPS
-          storeFile=${GITHUB_WORKSPACE}/ci/test-debug.keystore
+          storeFile=${HOME}/.android/debug.keystore
           storePassword=android
           keyAlias=androiddebugkey
           keyPassword=android
