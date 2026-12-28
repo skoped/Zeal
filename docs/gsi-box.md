@@ -92,3 +92,29 @@ python3 rom/make_gsi_box.py images/ my-gsi.vrom \
 Host tests: `sh app/src/main/cpp/tests/native/run_gsi_box_tests.sh`
 (runs `rom/make_gsi_box.py` and checks the box format, error cases, and that
 `rom/package_vrom.py --kind waydroid` still packs Waydroid boxes).
+
+## Vendor pairing (Phase 3)
+
+When a vendor image is picked in **ROMs → GSI box** (a `vendor.img` or a Waydroid
+vendor `.zip` that contains `vendor.img`), the app reads the properties from both
+images before it packs anything and enforces the pairing rules
+(`GsiPairing.kt`, unit tested in `GsiPairingTest.kt` and `GsiBoxImporterTest.kt`):
+
+- arm64 only: `arm64-v8a` is the only ABI in the manifest and in both images
+  (no 32-bit ABI listed);
+- the vendor must be Waydroid's MAINLINE-style vendor (`brand`/manufacturer
+  `waydroid`, `ro.board.platform=waydroid`, `ro.vndk.version` equal to its SDK);
+- the GSI's `ro.build.version.sdk` must equal the vendor's
+  `ro.vendor.build.version.sdk`, or be one level newer with the same major digit
+  (for example vendor 33, GSI 34), and must match the manifest `apiLevel`.
+
+A refused pair leaves no `.vrom` and no `.part` file. A passing pair stores a
+`pairing` object in `manifest.json` (rule, both API levels, ABIs, fingerprints,
+brand, vndk). At start, a GSI box without `vendor.img` or without that pairing
+record is refused with a `Stage: pairing` message before the engine runs.
+
+The overlay a GSI box needs on the system side and the engine's fail-closed
+checks are described in [gsi-bridge.md](gsi-bridge.md). `rom/make_gsi_box.py`
+still packs boxes without a pairing record; the app refuses to start such a box
+until it is packed again in the app with the vendor image. No stock GSI boot has
+been verified on a phone yet.

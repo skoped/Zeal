@@ -1440,8 +1440,71 @@ bool remove_system_features(const std::string& R, const std::vector<std::string>
     return true;
 }
 
+// GSI bridge overlay: copies the small system-side files the engine needs on
+// a stock GSI (init/property fragments, see docs/gsi-bridge.md) into the
+// extracted rootfs before the rest of prep runs. Nothing in the GSI file is
+// changed; only the extracted rootfs of this instance is overlaid.
+bool bridge_copy_tree(const std::string& src, const std::string& dst, int* count, std::string* error) {
+    DIR* d = opendir(src.c_str());
+    if (!d) return fail_errno(error, "GSI bridge: cannot open " + src);
+    if (!mkdirs_or_fail(dst, error)) {
+        closedir(d);
+        return false;
+    }
+    bool ok = true;
+    while (dirent* e = readdir(d)) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        const std::string sp = src + "/" + e->d_name;
+        const std::string dp = dst + "/" + e->d_name;
+        struct stat st{};
+        if (lstat(sp.c_str(), &st) != 0) {
+            ok = fail_errno(error, "GSI bridge: stat " + sp);
+            break;
+        }
+        if (S_ISDIR(st.st_mode)) {
+            if (!bridge_copy_tree(sp, dp, count, error)) {
+                ok = false;
+                break;
+            }
+        } else if (S_ISREG(st.st_mode)) {
+            const auto text = read_file(sp);
+            if (!text) {
+                ok = fail(error, "GSI bridge: cannot read " + sp);
+                break;
+            }
+            mode_t mode = st.st_mode & 0777;
+            if (dp.size() >= 3 && dp.compare(dp.size() - 3, 3, ".rc") == 0) mode &= ~0022;
+            if (!write_mode(dp, *text, mode, error)) {
+                ok = false;
+                break;
+            }
+            fprintf(stderr, "bridge: copied %s\n", dp.c_str());
+            ++*count;
+        }
+    }
+    closedir(d);
+    return ok;
+}
+
+bool apply_gsi_bridge(const Layout& l, const std::string& dir, std::string* error) {
+    if (dir.empty()) return fail(error, "GSI bridge: this build has no bridge overlay folder");
+    int count = 0;
+    if (!bridge_copy_tree(dir, l.rootfs, &count, error)) return false;
+    if (count == 0) return fail(error, "GSI bridge: the overlay folder is empty (" + dir + ")");
+    fprintf(stderr, "bridge: overlaid %d file(s) from %s\n", count, dir.c_str());
+    // A stock GSI has no hwcomposer.waydroid client; it comes from the paired Waydroid vendor.
+    if (!is_regular_file(l.rootfs + "/vendor/lib64/hw/hwcomposer.waydroid.so")) {
+        return fail(error,
+                    "GSI bridge: the paired vendor image has no /vendor/lib64/hw/hwcomposer.waydroid.so. "
+                    "Pair the GSI with the Waydroid MAINLINE arm64_only vendor image.");
+    }
+    return true;
+}
+
 bool prepare_rootfs(const Layout& l, const PrepOptions& o, std::string* error) {
     const std::string& R = l.rootfs;
+
+    if (o.gsi_bridge && !apply_gsi_bridge(l, o.bridge_dir, error)) return false;
 
     if (!flatten_apex_files(R, l.store + "/owners", error)) return false;
     if (is_regular_file(l.instance + "/debug/linkerconfig")) {
@@ -1868,6 +1931,23 @@ bool prepare_rootfs(const Layout& l, const PrepOptions& o, std::string* error) {
             : R + "/system/product";
     const std::string product_init = product_dir + "/etc/init";
     std::string wprop = waydroid_prop(o.dpi, o.gpu);
+    if (o.gsi_bridge) {
+        // The GSI bridge property fragment (docs/gsi-bridge.md)
+        const auto extra = read_file(o.bridge_dir + "/vendor/waydroid.extra.prop");
+        if (!extra) {
+            return fail(error, "GSI bridge: no vendor/waydroid.extra.prop in " + o.bridge_dir);
+        }
+        std::istringstream in(*extra);
+        std::string line;
+        int added = 0;
+        while (std::getline(in, line)) {
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+            if (line.empty() || line[0] == '#' || line.find('=') == std::string::npos) continue;
+            wprop += line + "\n";
+            ++added;
+        }
+        fprintf(stderr, "bridge: appended %d propert%s from vendor/waydroid.extra.prop\n", added, added == 1 ? "y" : "ies");
+    }
     std::string rc = rootless_rc(own_audio_hal, o.gpu, o.ram_mb, modern_vendor);
     // Opt-in SystemUI status-bar padding RRO (com.anymeu.overlay.sbpad).
     // Pre-installed under product/overlay/ (rather than pm install into

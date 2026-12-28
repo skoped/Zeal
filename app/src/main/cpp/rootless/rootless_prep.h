@@ -33,6 +33,8 @@ struct PrepOptions {
     bool host_has_32bit = false;
     bool gpu = false;       // render through vine_kumquat (gfxstream)
     int ram_mb = 0;         // vine_lmkd's budget for the guest's apps, 0: none
+    bool gsi_bridge = false; // GSI box: overlay the system-side bridge before prep
+    std::string bridge_dir;  // files/gsi-bridge/arm64 (may be empty)
 };
 
 // Extracts system.img (and vendor.img into /vendor) unless the rootfs

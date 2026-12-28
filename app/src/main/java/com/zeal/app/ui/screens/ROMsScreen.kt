@@ -443,9 +443,9 @@ fun GsiImportDialog(
                 } else {
                     PickedImageRow("system.img", state.system, "Required", onPick = { systemPicker.launch(arrayOf("*/*")) })
                     PickedImageRow(
-                        "vendor.img",
+                        "vendor image (Vendor pairing)",
                         state.vendor,
-                        "Optional",
+                        "Optional: Waydroid vendor .zip or vendor.img",
                         onPick = { vendorPicker.launch(arrayOf("*/*")) },
                         onClear = onClearVendor,
                     )
@@ -491,7 +491,10 @@ fun GsiImportDialog(
                     )
                     Text(
                         "The box is a .vrom with manifest.json, system.img and optional vendor.img. " +
-                            "It stores the SHA-256 of each image. system.img must be ext4 or an Android sparse image of ext4.",
+                            "It stores the SHA-256 of each image. system.img must be ext4 or an Android sparse image of ext4. " +
+                            "With a vendor image, Zeal reads the API levels and ABIs from both images and refuses the pair " +
+                            "unless both are arm64-only, the vendor is Waydroid's MAINLINE vendor, and the GSI is the " +
+                            "same API level or one level newer with the same major version.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

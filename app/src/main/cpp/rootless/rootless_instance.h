@@ -24,6 +24,8 @@ struct InstanceConfig {
     int boot_timeout_s = 900;    // first boots compile every app
     bool host_has_32bit = false;
     bool gpu = false;            // graphics=gfxstream: vine_kumquat on the host GPU
+    bool gsi_bridge = false;     // GSI box: overlay the system-side bridge at prep
+    std::string bridge_dir;      // files/gsi-bridge/arm64
 };
 
 struct ExecResult {

@@ -11,6 +11,9 @@ import com.zeal.app.data.repository.InstanceRepository
 import com.zeal.app.domain.InstancePropValidator
 import com.zeal.app.domain.InstancePropsStore
 import com.zeal.app.data.repository.ROMRepository
+import com.zeal.app.BuildConfig
+import com.zeal.app.domain.GsiDiagnostics
+import com.zeal.app.domain.GsiManifestParser
 import com.zeal.app.domain.InstanceProvisioner
 import com.zeal.app.domain.RawImageOrigin
 import com.zeal.app.domain.RawRomStore
@@ -34,7 +37,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-data class InstanceDetailUiState(val instance: VMInstance? = null, val diagnostics: String = "")
+data class InstanceDetailUiState(
+    val instance: VMInstance? = null,
+    val diagnostics: String = "",
+    val isGsi: Boolean = false,
+    val gsiReport: String = "",
+)
 
 data class SnapshotsUiState(val items: List<SnapshotInfo> = emptyList(), val busy: String? = null, val message: String? = null)
 
@@ -50,14 +58,21 @@ class InstanceDetailViewModel @Inject constructor(
 ) : ViewModel() {
     private val instanceIdFlow = MutableStateFlow("")
     private val diagnosticsFlow = MutableStateFlow("")
+    private val gsiFlow = MutableStateFlow(false to "")
 
     // No grace period on uiState: sources are already-cached hot flows, so a rebuild on resubscribe is cheap
     val uiState: StateFlow<InstanceDetailUiState> = combine(
         instanceIdFlow,
         instanceRepo.observeAll(),
         diagnosticsFlow,
-    ) { id, all, diagnostics ->
-        InstanceDetailUiState(instance = all.find { it.id == id }, diagnostics = diagnostics)
+        gsiFlow,
+    ) { id, all, diagnostics, gsi ->
+        InstanceDetailUiState(
+            instance = all.find { it.id == id },
+            diagnostics = diagnostics,
+            isGsi = gsi.first,
+            gsiReport = gsi.second,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), InstanceDetailUiState())
 
     private val propsFlow = MutableStateFlow(InstancePropsUiState())
@@ -199,7 +214,25 @@ class InstanceDetailViewModel @Inject constructor(
 
     fun refreshDiagnostics() {
         val id = instanceIdFlow.value
-        viewModelScope.launch { diagnosticsFlow.value = vmManager.fetchDiagnostics(id) }
+        viewModelScope.launch {
+            val diag = vmManager.fetchDiagnostics(id)
+            diagnosticsFlow.value = diag
+            val instance = instanceRepo.getById(id) ?: return@launch
+            val dir = File(instance.storagePath)
+            val manifest = provisioner.readManifest(dir)
+            if (manifest.kind == GsiManifestParser.KIND) {
+                val report = GsiDiagnostics.build(
+                    manifest = manifest,
+                    instanceDir = dir,
+                    appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    diagText = diag,
+                    freeBytes = provisioner.freeBytes(),
+                )
+                gsiFlow.value = true to report
+            } else {
+                gsiFlow.value = false to ""
+            }
+        }
     }
 
     private val snapshotsFlow = MutableStateFlow(SnapshotsUiState())

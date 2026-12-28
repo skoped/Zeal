@@ -21,7 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,7 +59,10 @@ fun InstanceDetailScreen(
     val appResolution by vm.appResolution.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
     var showDiagnostics by remember { mutableStateOf(false) }
+    var showGsiDiagnostics by remember { mutableStateOf(false) }
+    var copiedGsiLog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
 
     LaunchedEffect(instanceId) {
         vm.load(instanceId)
@@ -188,6 +193,38 @@ fun InstanceDetailScreen(
                 onRestore = vm::restoreSnapshot,
                 onDelete = vm::deleteSnapshot,
             )
+
+            if (uiState.isGsi) {
+                TextButton(onClick = {
+                    showGsiDiagnostics = !showGsiDiagnostics
+                    copiedGsiLog = false
+                    if (showGsiDiagnostics) vm.refreshDiagnostics()
+                }) {
+                    Text(if (showGsiDiagnostics) "Hide GSI diagnostics" else "GSI diagnostics")
+                }
+                if (showGsiDiagnostics) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(onClick = {
+                            clipboard.setText(AnnotatedString(uiState.gsiReport))
+                            copiedGsiLog = true
+                        }) { Text(if (copiedGsiLog) "Copied" else "Copy log") }
+                        TextButton(onClick = { vm.refreshDiagnostics() }) { Text("Refresh") }
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                uiState.gsiReport.ifBlank { "Loading diagnostics…" },
+                                modifier = Modifier.padding(12.dp),
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
+            }
 
             TextButton(onClick = {
                 showDiagnostics = !showDiagnostics

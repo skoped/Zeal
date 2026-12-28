@@ -12,6 +12,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.decodeFromJsonElement
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -26,9 +27,14 @@ data class VromManifest(
     val kind: String? = null,
     val systemSource: String? = null,
     val vendorSource: String? = null,
+    val apiLevel: Int? = null,
+    val pairing: PairingRecord? = null,
 ) {
     // Made from a picked system.img rather than a .vrom
     val isRawSystem: Boolean get() = kind == RawRomManifest.KIND
+
+    // A GSI box: needs the bridge overlay and a paired vendor to start
+    val isGsi: Boolean get() = kind == GsiManifestParser.KIND
 
     // True when the ROM only has 32-bit ARM userspace
     val isArm32Only: Boolean get() = supportedAbis.isNotEmpty() &&
@@ -36,6 +42,8 @@ data class VromManifest(
         supportedAbis.any { it.startsWith("armeabi") }
 
     companion object {
+        private val PAIRING_JSON = Json { ignoreUnknownKeys = true }
+
         fun parse(text: String): VromManifest = runCatching {
             val root = Json.parseToJsonElement(text).jsonObject
             VromManifest(
@@ -44,6 +52,8 @@ data class VromManifest(
                 kind = root["kind"]?.jsonPrimitive?.contentOrNull,
                 systemSource = root["systemSource"]?.jsonPrimitive?.contentOrNull,
                 vendorSource = root["vendorSource"]?.jsonPrimitive?.contentOrNull,
+                apiLevel = root["apiLevel"]?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
+                pairing = root["pairing"]?.let { runCatching { PAIRING_JSON.decodeFromJsonElement<PairingRecord>(it) }.getOrNull() },
             )
         }.getOrDefault(VromManifest(emptyList(), emptyMap()))
     }

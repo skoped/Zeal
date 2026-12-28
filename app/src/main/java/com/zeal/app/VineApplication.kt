@@ -76,6 +76,7 @@ class VineApplication : Application() {
         }
         syncProfilesAsset()
         syncPatchPacksAssets()
+        syncGsiBridgeAssets()
         registerActivityLifecycleCallbacks(
             object : ActivityLifecycleCallbacks {
                 override fun onActivityCreated(
@@ -273,6 +274,27 @@ class VineApplication : Application() {
                 val out = File(dir, name)
                 if (!out.exists() || !out.readBytes().contentEquals(bytes)) out.writeBytes(bytes)
             }
+        }
+    }
+
+    // Extract the GSI bridge overlay (strategies/gsi-bridge/arm64 in the repo,
+    // packaged as assets/gsi-bridge/arm64) to files/gsi-bridge/arm64. The native
+    // rootless engine copies it into the instance rootfs at boot for GSI boxes.
+    private fun syncGsiBridgeAssets() {
+        runCatching {
+            val root = File(filesDir, "gsi-bridge/arm64")
+            fun copyTree(assetPath: String, dir: File) {
+                val items = assets.list(assetPath).orEmpty()
+                if (items.isEmpty()) {
+                    val bytes = assets.open(assetPath).use { it.readBytes() }
+                    dir.parentFile?.mkdirs()
+                    if (!dir.exists() || !dir.readBytes().contentEquals(bytes)) dir.writeBytes(bytes)
+                    return
+                }
+                dir.mkdirs()
+                for (item in items) copyTree("$assetPath/$item", File(dir, item))
+            }
+            copyTree("gsi-bridge/arm64", root)
         }
     }
 

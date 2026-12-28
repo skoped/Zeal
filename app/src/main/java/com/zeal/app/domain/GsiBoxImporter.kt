@@ -1,6 +1,7 @@
 package com.zeal.app.domain
 
 import java.io.File
+import java.io.FileInputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -9,6 +10,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -32,6 +34,7 @@ data class GsiBoxManifest(
     val sha256: Map<String, String>,
     val sizes: Map<String, Long>,
     val systemFormat: String,
+    val pairing: PairingRecord? = null,
 )
 
 // Builds a .vrom box from raw GSI images and a user supplied manifest.
@@ -90,8 +93,10 @@ class GsiBoxImporter {
             )
             done += systemInfo.size
             var prefix = "Checking ${system.name}"
-            val vendorInfo = vendor?.let { v ->
+            val vendorInfo = vendor?.let { picked ->
                 checkCancelled()
+                // A picked Waydroid vendor zip contains vendor.img; plain picked images are used as given.
+                val v = if (picked.name.lowercase().endsWith(".zip")) extractVendorFromZip(picked, tempDir, staged) else picked
                 prefix = "Checking ${v.name}"
                 report(prefix, done)
                 stage(
@@ -102,6 +107,20 @@ class GsiBoxImporter {
                     onBytes = { n -> report("Checking ${v.name}", done + n) },
                     checkCancelled = checkCancelled,
                 ).also { done += it.size }
+            }
+
+            // Pairing rules are checked on the staged images before anything is packed.
+            var pairing: PairingRecord? = null
+            if (vendorInfo != null) {
+                checkCancelled()
+                report("Checking the vendor pairing", done)
+                val gsiProps = ImagePropReader.readGsi(File(tempDir, "$SYSTEM_IMG.stage"))
+                val vendorProps = ImagePropReader.readVendor(File(tempDir, "$VENDOR_IMG.stage"))
+                try {
+                    pairing = GsiPairing.check(clean, gsiProps, vendorProps)
+                } catch (e: PairingException) {
+                    throw PairingException("Vendor pairing failed: ${e.message}")
+                }
             }
 
             val description = clean.description.ifBlank {
@@ -123,6 +142,7 @@ class GsiBoxImporter {
                     vendorInfo?.let { put(VENDOR_IMG, it.size) }
                 },
                 systemFormat = systemInfo.format.name.lowercase(),
+                pairing = pairing,
             )
             val manifestBytes = JSON.encodeToString(boxManifest).toByteArray(Charsets.UTF_8)
 
@@ -229,6 +249,26 @@ class GsiBoxImporter {
                     "($declared bytes), but the image has only ${info.size} bytes.",
             )
         }
+    }
+
+    // Extracts vendor.img from a picked Waydroid vendor zip into the temp folder.
+    private fun extractVendorFromZip(source: ImageSource, tempDir: File, staged: MutableList<File>): ImageSource {
+        val zipFile = File(tempDir, "vendor-picked.zip")
+        staged += zipFile
+        source.open().use { input -> zipFile.outputStream().buffered(BUFFER).use { out -> input.copyTo(out, BUFFER) } }
+        val entry = ZipFile(zipFile).use { zip ->
+            zip.entries().asSequence().firstOrNull { it.name.equals(VENDOR_IMG, ignoreCase = true) }
+                ?: zip.entries().asSequence().firstOrNull { it.name.lowercase().endsWith("/$VENDOR_IMG") }
+        } ?: throw IOException(
+            "${source.name} has no $VENDOR_IMG inside. Pick the Waydroid vendor zip (it contains $VENDOR_IMG) " +
+                "or the $VENDOR_IMG file itself.",
+        )
+        val target = File(tempDir, "$VENDOR_IMG.fromzip")
+        staged += target
+        ZipFile(zipFile).use { zip ->
+            zip.getInputStream(entry).use { input -> target.outputStream().buffered(BUFFER).use { out -> input.copyTo(out, BUFFER) } }
+        }
+        return ImageSource(entry.name.substringAfterLast('/'), target.length()) { FileInputStream(target) }
     }
 
     private fun writeStored(

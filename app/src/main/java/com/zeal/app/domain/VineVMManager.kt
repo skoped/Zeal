@@ -137,11 +137,28 @@ class VineVMManager @Inject constructor(
         if (up is HelperState.Failed) return@withLock fail(instance.id, up.reason)
 
         val manifest = provisioner.readManifest(File(instance.storagePath))
+        if (manifest.isGsi) {
+            // Pairing rules are enforced at import; refuse a box without a checked pair before boot.
+            if (!File(instance.storagePath, "vendor.img").isFile) {
+                return@withLock fail(
+                    instance.id,
+                    "Stage: pairing — this GSI box has no vendor image. Make the box again in ROMs → GSI box " +
+                        "with the Waydroid MAINLINE arm64_only vendor image.",
+                )
+            }
+            if (manifest.pairing == null) {
+                return@withLock fail(
+                    instance.id,
+                    "Stage: pairing — this GSI box has no pairing record. Make the box again in ROMs → GSI box " +
+                        "with the Waydroid MAINLINE arm64_only vendor image so the pairing rules are checked.",
+                )
+            }
+        }
         val needs32 = manifest.isArm32Only && !hostSupports32bit
         val (screenW, screenH) = deviceScreenSize()
         val quality = instance.resolution?.let(GuestResolution::fromName) ?: prefs.guestResolution.first()
         val plan = DisplayPlanner.plan(screenW, screenH, prefs.screenFit.first(), quality)
-        val reply = engine.request(
+        val startArgs = mutableListOf(
             "start",
             instance.id,
             instance.storagePath,
@@ -155,9 +172,10 @@ class VineVMManager @Inject constructor(
             "network=${if (prefs.guestNetwork.first()) "nat" else "none"}",
             "graphics=${if (prefs.gpuAcceleration.first()) "gfxstream" else "cpu"}",
             "qemu32=${if (needs32) 1 else 0}",
-            timeoutMs = 120_000,
         )
-        if (!reply.ok) fail(instance.id, reply.payload.ifBlank { "The instance could not be started" })
+        if (manifest.isGsi) startArgs += "gsi_bridge=1"
+        val reply = engine.request(*startArgs.toTypedArray(), timeoutMs = 120_000)
+        if (!reply.ok) fail(instance.id, reply.payload.ifBlank { "Stage: engine start — the instance could not be started" })
     }
 
     fun stopInstance(instance: VMInstance) {

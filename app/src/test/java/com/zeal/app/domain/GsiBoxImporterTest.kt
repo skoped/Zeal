@@ -44,15 +44,45 @@ class GsiBoxImporterTest {
     private fun sha256(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).toHex()
 
     // A fake ext4 image with a valid superblock: the declared size is blocks * 4096 bytes.
-    private fun ext4(blocks: Int = 8, seed: Int = 1): ByteArray {
+    private fun ext4(blocks: Int = 8, seed: Int = 1, props: String = ""): ByteArray {
         val b = ByteArray(blocks * BLOCK) { (it * 31 + seed).toByte() }
         val buf = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
         b[1080] = 0x53
         b[1081] = 0xEF.toByte()
         buf.putInt(1024 + 4, blocks)
         buf.putInt(1024 + 24, 2)
+        if (props.isNotEmpty()) {
+            val p = ("\n" + props.trimEnd('\n') + "\n").toByteArray()
+            System.arraycopy(p, 0, b, 2048, p.size)
+        }
         return b
     }
+
+    private val systemProps = """
+        ro.product.cpu.abi=arm64-v8a
+        ro.product.cpu.abilist=arm64-v8a
+        ro.product.cpu.abilist32=
+        ro.build.version.sdk=33
+        ro.build.version.release=13
+        ro.build.fingerprint=google/gsiphr/gsiphr:33/UP1A/1:userdebug/test-keys
+    """.trimIndent()
+
+    private val vendorProps = """
+        ro.product.vendor.brand=waydroid
+        ro.product.vendor.manufacturer=Waydroid
+        ro.board.platform=waydroid
+        ro.vndk.version=33
+        ro.vendor.build.version.sdk=33
+        ro.vendor.build.version.release=13
+        ro.vendor.product.cpu.abilist=arm64-v8a
+        ro.vendor.product.cpu.abilist32=
+        ro.vendor.product.cpu.abi=arm64-v8a
+        ro.vendor.build.fingerprint=waydroid/lineage_waydroid_arm64_only/waydroid_arm64_only:13/TQ3A.230901.001/aleasto10221231:userdebug/test-keys
+    """.trimIndent()
+
+    private fun gsiSystem(blocks: Int = 8): ByteArray = ext4(blocks, seed = 1, props = systemProps)
+
+    private fun waydroidVendor(blocks: Int = 4): ByteArray = ext4(blocks, seed = 2, props = vendorProps)
 
     private fun erofs(): ByteArray {
         val b = ByteArray(2 * BLOCK)
@@ -103,8 +133,8 @@ class GsiBoxImporterTest {
 
     @Test
     fun `builds a stored vrom with manifest, system and vendor`() {
-        val system = ext4(blocks = 8, seed = 1)
-        val vendor = ext4(blocks = 4, seed = 2)
+        val system = gsiSystem()
+        val vendor = waydroidVendor()
         val result = runImport(source("system.img", system), source("vendor.img", vendor))
 
         assertThat(result.file).isEqualTo(output)
@@ -131,12 +161,79 @@ class GsiBoxImporterTest {
         assertThat(parsed.systemFormat).isEqualTo("ext4")
         assertThat(parsed.sha256).containsExactly("system.img", sha256(system), "vendor.img", sha256(vendor))
         assertThat(parsed.sizes).containsExactly("system.img", system.size.toLong(), "vendor.img", vendor.size.toLong())
+        val pairing = parsed.pairing
+        assertThat(pairing).isNotNull()
+        assertThat(pairing!!.rule).isEqualTo("equal-sdk")
+        assertThat(pairing.gsiSdk).isEqualTo(33)
+        assertThat(pairing.vendorSdk).isEqualTo(33)
+        assertThat(pairing.gsiAbi).isEqualTo("arm64-v8a")
+        assertThat(pairing.vendorFingerprint).startsWith("waydroid/")
 
         // The existing .vrom reader must accept the box as a normal local ROM
         val asVrom = VromManifest.parse(text)
         assertThat(asVrom.isRawSystem).isFalse()
         assertThat(asVrom.supportedAbis).containsExactly("arm64-v8a")
         assertThat(asVrom.sha256).containsExactly("system.img", sha256(system), "vendor.img", sha256(vendor))
+        assertThat(asVrom.isGsi).isTrue()
+        assertThat(asVrom.pairing!!.rule).isEqualTo("equal-sdk")
+        assertThat(work.list()).isEmpty()
+    }
+
+    @Test
+    fun `a vendor zip with vendor img inside is paired and packed`() {
+        val system = gsiSystem()
+        val vendor = waydroidVendor()
+        val zipOut = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(zipOut).use { zip ->
+            zip.putNextEntry(ZipEntry("vendor.img"))
+            zip.write(vendor)
+            zip.closeEntry()
+        }
+        val result = runImport(source("system.img", system), source("lineage-vendor.zip", zipOut.toByteArray()))
+        val contents = entries(result.file)
+        assertThat(contents.keys).containsExactly("manifest.json", "system.img", "vendor.img")
+        assertThat(contents.getValue("vendor.img")).isEqualTo(vendor)
+        assertThat(result.manifest.pairing!!.vendorSdk).isEqualTo(33)
+        assertThat(work.list()).isEmpty()
+    }
+
+    @Test
+    fun `a vendor zip without vendor img is refused`() {
+        val zipOut = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(zipOut).use { zip ->
+            zip.putNextEntry(ZipEntry("readme.txt"))
+            zip.write("nothing".toByteArray())
+            zip.closeEntry()
+        }
+        val e = assertThrows(IOException::class.java) {
+            runImport(source("system.img", gsiSystem()), source("vendor.zip", zipOut.toByteArray()))
+        }
+        assertThat(e).hasMessageThat().contains("no vendor.img inside")
+        assertThat(output.exists()).isFalse()
+        assertThat(work.list()).isEmpty()
+    }
+
+    @Test
+    fun `an incompatible vendor is refused before packing`() {
+        val badVendor = ext4(blocks = 4, seed = 2, props = vendorProps.replace("ro.vendor.build.version.sdk=33", "ro.vendor.build.version.sdk=32").replace("ro.vndk.version=33", "ro.vndk.version=32"))
+        val e = assertThrows(IOException::class.java) {
+            runImport(source("system.img", gsiSystem()), source("vendor.img", badVendor))
+        }
+        assertThat(e).hasMessageThat().contains("Vendor pairing failed")
+        assertThat(e).hasMessageThat().contains("Incompatible API levels")
+        assertThat(output.exists()).isFalse()
+        assertThat(File(tmp.root, "gsi.vrom.part").exists()).isFalse()
+        assertThat(work.list()).isEmpty()
+    }
+
+    @Test
+    fun `a vendor image with no readable properties is refused before packing`() {
+        val e = assertThrows(IOException::class.java) {
+            runImport(source("system.img", gsiSystem()), source("vendor.img", ext4(blocks = 4, seed = 2)))
+        }
+        assertThat(e).hasMessageThat().contains("Vendor pairing failed")
+        assertThat(e).hasMessageThat().contains("ro.vendor.build.version.sdk")
+        assertThat(output.exists()).isFalse()
         assertThat(work.list()).isEmpty()
     }
 

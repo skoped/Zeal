@@ -1,0 +1,9 @@
+# Zeal GSI bridge property fragment (docs/gsi-bridge.md).
+# The engine appends these lines to /vendor/waydroid.prop (and to the
+# waydroid.prop block it adds to /vendor/build.prop on OEM GSIs) when a GSI
+# box runs with the bridge overlay enabled.
+#
+# Single-window mode only: the multi-window bind in init.waydroid.rc points at
+# /system/etc/hidden_xml/pc.xml, which a stock GSI does not ship.
+waydroid.multi_windows=false
+persist.waydroid.multi_windows=false

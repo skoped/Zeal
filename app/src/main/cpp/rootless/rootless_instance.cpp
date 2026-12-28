@@ -420,10 +420,21 @@ bool Instance::start(std::string* error) {
         o.host_has_32bit = cfg_.host_has_32bit;
         o.gpu = cfg_.gpu;
         o.ram_mb = cfg_.ram_mb;
+        o.gsi_bridge = cfg_.gsi_bridge;
+        o.bridge_dir = cfg_.bridge_dir;
         std::string why;
-        const bool ok = extract_rootfs(layout_, &why) && prepare_rootfs(layout_, o, &why);
-        if (!ok) fprintf(stderr, "%s\n", why.c_str());
-        _exit(ok ? 0 : 1);
+        fprintf(stderr, "stage: extract images\n");
+        if (!extract_rootfs(layout_, &why)) {
+            fprintf(stderr, "stage failed: extract images: %s\n", why.c_str());
+            _exit(2);
+        }
+        fprintf(stderr, "stage: prepare rootfs%s\n", cfg_.gsi_bridge ? " with GSI bridge overlay" : "");
+        if (!prepare_rootfs(layout_, o, &why)) {
+            fprintf(stderr, "stage failed: prepare rootfs: %s\n", why.c_str());
+            _exit(3);
+        }
+        fprintf(stderr, "stage: rootfs ready\n");
+        _exit(0);
     }
     if (log >= 0) close(log);
     if (prep_pid_ < 0) {
@@ -574,22 +585,26 @@ void Instance::poll() {
         prep_pid_ = -1;
         if (code != 0) {
             const std::string msg = tail_file(layout_.logs + "/prepare.log", 1);
-            return fail("Preparing the rootfs failed: " + (msg.empty() ? "exit " + std::to_string(code) : msg.substr(0, msg.size() - 1)));
+            std::string clean = msg;
+            while (!clean.empty() && (clean.back() == '\n' || clean.back() == '\r')) clean.pop_back();
+            const std::string stage = code == 2 ? "extract images" : code == 3 ? "prepare rootfs" : "prepare";
+            return fail("Stage failed (" + stage + "): " +
+                        (clean.empty() ? "exit " + std::to_string(code) : clean));
         }
-        if (!launch_services(&why)) return fail(why);
+        if (!launch_services(&why)) return fail("Stage failed (start services): " + why);
         phase_ = Phase::WaitBinderd;
         phase_since_ms_ = monotonic_ms();
         return;
     case Phase::WaitBinderd:
         if (exited(binderd_pid_, &code)) {
             binderd_pid_ = -1;
-            return fail("binderd exited (" + std::to_string(code) + ")");
+            return fail("Stage failed (binderd): binderd exited (" + std::to_string(code) + ")");
         }
         if (!path_exists(layout_.binderfs + "/ready")) {
-            if (monotonic_ms() - phase_since_ms_ > kBinderdStartMs) fail("binderd did not start");
+            if (monotonic_ms() - phase_since_ms_ > kBinderdStartMs) fail("Stage failed (binderd): binderd did not start");
             return;
         }
-        if (!launch_init(&why)) return fail(why);
+        if (!launch_init(&why)) return fail("Stage failed (start init): " + why);
         phase_ = Phase::Booting;
         phase_since_ms_ = monotonic_ms();
         return;
@@ -601,19 +616,19 @@ void Instance::poll() {
     }
     if (exited(keeper_pid_, &code)) {
         keeper_pid_ = -1;
-        return fail("Android stopped (init exited with " + std::to_string(code) + ")");
+        return fail("Stage failed (init): Android stopped (init exited with " + std::to_string(code) + ")");
     }
     if (exited(binderd_pid_, &code)) {
         binderd_pid_ = -1;
-        return fail("binderd exited (" + std::to_string(code) + ")");
+        return fail("Stage failed (binderd): binderd exited (" + std::to_string(code) + ")");
     }
     if (exited(wl_pid_, &code)) {
         wl_pid_ = -1;
-        return fail("The display server exited (" + std::to_string(code) + ")");
+        return fail("Stage failed (display): the display server exited (" + std::to_string(code) + ")");
     }
     if (exited(kumquat_pid_, &code)) {
         kumquat_pid_ = -1;
-        return fail("The GPU server exited (" + std::to_string(code) + ")");
+        return fail("Stage failed (GPU): the GPU server exited (" + std::to_string(code) + ")");
     }
     if (exited(pulse_pid_, nullptr)) pulse_pid_ = -1; // the guest goes on without sound
     if (exited(camera_pid_, nullptr)) camera_pid_ = -1; // the guest goes on without camera
@@ -623,7 +638,7 @@ void Instance::poll() {
             phase_ = Phase::Up;
             if (state_ == State::Booting) state_ = State::Running;
         } else if (monotonic_ms() - phase_since_ms_ > (int64_t)cfg_.boot_timeout_s * 1000) {
-            fail("Android did not finish booting in " + std::to_string(cfg_.boot_timeout_s) + " s");
+            fail("Stage failed (boot): Android did not finish booting in " + std::to_string(cfg_.boot_timeout_s) + " s");
         }
     }
     // The guest shows SystemUI's keyguard after boot ("Unlock for all

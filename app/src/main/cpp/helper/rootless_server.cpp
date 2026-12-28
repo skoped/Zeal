@@ -188,6 +188,7 @@ void RootlessServer::cmd_start(const std::string& id, const std::vector<std::str
             cfg.rom_profiles_path = files_dir + "/rom-profiles.json";
             cfg.patch_packs_bundled_path = files_dir + "/bundled-patch-packs";
             cfg.patch_packs_user_path = files_dir + "/patch-packs";
+            cfg.bridge_dir = files_dir + "/gsi-bridge/arm64";
         }
     }
     cfg.host_has_32bit = host_supports_aarch32();
@@ -202,6 +203,7 @@ void RootlessServer::cmd_start(const std::string& id, const std::vector<std::str
         else if (k == "ram_mb") cfg.ram_mb = to_int(v, cfg.ram_mb);
         else if (k == "boot_timeout") cfg.boot_timeout_s = to_int(v, cfg.boot_timeout_s);
         else if (k == "graphics") cfg.gpu = v == "gfxstream";
+        else if (k == "gsi_bridge") cfg.gsi_bridge = v == "1";
     }
     if (cfg.width < 64 || cfg.height < 64 || cfg.width > 8192 || cfg.height > 8192) {
         return reply(id, false, "unreasonable display size");
