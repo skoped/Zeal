@@ -6,7 +6,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   unit:
@@ -81,3 +81,13 @@ jobs:
             --tests "com.zeal.app.domain.ResumableDownloaderRetryTest" \
             --tests "com.zeal.app.domain.CatalogArchiveTest" \
             --no-daemon --stacktrace 2>&1 | tee unit.log
+
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES=/tmp/fail-notes.txt
+          { echo "Failure for ${GITHUB_SHA}"; grep -nE "^e: |error:|FAILED|What went wrong|Test.*>|AssertionError|expected|actual|Exception" unit.log | tail -60 || true; echo "--- tail ---"; tail -40 unit.log; } > "$NOTES" 2>&1 || true
+          head -c 20000 "$NOTES"
+          gh release create "gsi-fail-${GITHUB_RUN_NUMBER}" --repo "${{ github.repository }}" --prerelease --title "GSI tests failure ${GITHUB_RUN_NUMBER}" --notes-file "$NOTES" || true
