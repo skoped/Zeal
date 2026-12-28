@@ -89,9 +89,10 @@ object GsiManifestParser {
 
         val version = manifest.androidVersion.trim()
         val parts = version.split('.')
-        val validVersion = parts.size in 1..MAX_VERSION_PARTS && parts.all { part ->
-            VERSION_PART.matches(part) && part.toInt() in MIN_ANDROID_VERSION..MAX_ANDROID_VERSION
-        }
+        val validVersion = parts.size in 1..MAX_VERSION_PARTS &&
+            parts.all { part -> VERSION_PART.matches(part) } &&
+            parts.first().toInt() in MIN_ANDROID_VERSION..MAX_ANDROID_VERSION &&
+            parts.drop(1).all { part -> part.toInt() in 0..MAX_ANDROID_VERSION }
         if (!validVersion) {
             throw IOException("The manifest field 'androidVersion' must be a version number like 13 or 14.0 (got '$version').")
         }
