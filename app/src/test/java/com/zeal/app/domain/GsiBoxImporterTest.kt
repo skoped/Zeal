@@ -57,13 +57,9 @@ class GsiBoxImporterTest {
     private fun erofs(): ByteArray {
         val b = ByteArray(2 * BLOCK)
         ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).putInt(1024, 0xE0F5E1E2.toInt())
-        bufPutMagic(b)
-        return b
-    }
-
-    private fun bufPutMagic(b: ByteArray) {
         b[1080] = 0
         b[1081] = 0
+        return b
     }
 
     private class Chunk(val type: Int, val blocks: Int, val payload: ByteArray = ByteArray(0))
@@ -170,7 +166,7 @@ class GsiBoxImporterTest {
             Chunk(0xCAC3, 1),
         )
         val fillBlock = ByteArray(BLOCK) { fill[it % 4] }
-        val expected = raw + fillBlock + ByteArray(BLOCK) + fillBlock + ByteArray(BLOCK)
+        val expected = raw + fillBlock + ByteArray(3 * BLOCK)
 
         runImport(source("system.img", image))
 
