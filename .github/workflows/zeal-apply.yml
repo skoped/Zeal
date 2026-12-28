@@ -31,7 +31,7 @@ jobs:
             exit 1
           fi
           echo "Patch parts: ${parts[*]}"
-          cat "${parts[@]}" | base64 -d | gzip -dc > /tmp/zeal-inbox.patch
+          cat "${parts[@]}" | gzip -dc > /tmp/zeal-inbox.patch
           git apply --index --whitespace=nowarn /tmp/zeal-inbox.patch
           rm -f zeal/inbox/*
           git config user.name "skoped"
