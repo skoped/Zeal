@@ -16,6 +16,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
+private const val BLOCK = 4096
+
 class GsiBoxImporterTest {
 
     @get:Rule
