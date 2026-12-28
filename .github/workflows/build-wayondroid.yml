@@ -176,12 +176,9 @@ jobs:
           fi
 
       - name: Host unit tests (GSI importer, manifest, raw ROM)
-        run: >-
-          ./gradlew :app:testDebugUnitTest
-          --tests "com.zeal.app.domain.GsiBoxImporterTest"
-          --tests "com.zeal.app.domain.GsiManifestTest"
-          --tests "com.zeal.app.domain.RawRomTest"
-          --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest --tests "com.zeal.app.domain.GsiBoxImporterTest" --tests "com.zeal.app.domain.GsiManifestTest" --tests "com.zeal.app.domain.RawRomTest" --no-daemon --stacktrace 2>&1 | tee unit.log
 
       - name: Fetch guest browser (FOSS Browser, F-Droid)
         run: bash scripts/rootless/fetch-browser.sh --lib-so
@@ -247,14 +244,15 @@ jobs:
           NOTES=/tmp/fail-notes.txt
           {
             echo "Failure for ${GITHUB_SHA}"
-            if [ -f build.log ]; then echo "== build.log errors"; grep -nE "e: |error:|FAILED|What went wrong|test_|Assertion" build.log | tail -30; fi
-            for f in app/build/test-results/testDebugUnitTest/*.xml; do
+            for f in unit.log build.log; do
               [ -f "$f" ] || continue
-              echo "== $f"
-              grep -oE '<testcase name="[^"]*"|<failure message="[^"]*"' "$f" | grep -B1 '<failure' | head -30 || true
+              echo "== $f errors"
+              grep -nE "^e: |error:|FAILED|What went wrong|Test.*>|AssertionError|expected|actual|Exception" "$f" | tail -50 || true
+              echo "== $f tail"
+              tail -25 "$f" || true
             done
           } > "$NOTES" 2>&1 || true
-          cat "$NOTES"
+          head -c 60000 "$NOTES"
           if [ -f build.log ]; then
             gh release create "fail-${GITHUB_RUN_NUMBER}" build.log --repo "${{ github.repository }}" --prerelease --title "CI failure ${GITHUB_RUN_NUMBER}" --notes-file "$NOTES" || true
           else
