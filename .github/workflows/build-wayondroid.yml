@@ -244,7 +244,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "fail-${GITHUB_RUN_NUMBER}" build.log             --repo "${{ github.repository }}"             --prerelease             --title "CI failure ${GITHUB_RUN_NUMBER}"             --notes "Build failure log for ${GITHUB_SHA}" || true
+          NOTES=/tmp/fail-notes.txt
+          {
+            echo "Failure for ${GITHUB_SHA}"
+            if [ -f build.log ]; then echo "== build.log errors"; grep -nE "e: |error:|FAILED|What went wrong|test_|Assertion" build.log | tail -30; fi
+            for f in app/build/test-results/testDebugUnitTest/*.xml; do
+              [ -f "$f" ] || continue
+              echo "== $f"
+              grep -oE '<testcase name="[^"]*"|<failure message="[^"]*"' "$f" | grep -B1 '<failure' | head -30 || true
+            done
+          } > "$NOTES" 2>&1 || true
+          cat "$NOTES"
+          if [ -f build.log ]; then
+            gh release create "fail-${GITHUB_RUN_NUMBER}" build.log --repo "${{ github.repository }}" --prerelease --title "CI failure ${GITHUB_RUN_NUMBER}" --notes-file "$NOTES" || true
+          else
+            gh release create "fail-${GITHUB_RUN_NUMBER}" --repo "${{ github.repository }}" --prerelease --title "CI failure ${GITHUB_RUN_NUMBER}" --notes-file "$NOTES" || true
+          fi
 
       - name: Verify release APK and enforce size budget
         run: |
