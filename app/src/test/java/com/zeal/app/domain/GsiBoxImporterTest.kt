@@ -215,7 +215,7 @@ class GsiBoxImporterTest {
 
     @Test
     fun `an incompatible vendor is refused before packing`() {
-        val badVendor = ext4(blocks = 4, seed = 2, props = vendorProps.replace("ro.vendor.build.version.sdk=33", "ro.vendor.build.version.sdk=32").replace("ro.vndk.version=33", "ro.vndk.version=32"))
+        val badVendor = ext4(blocks = 4, seed = 2, props = vendorProps.replace("ro.vendor.build.version.sdk=33", "ro.vendor.build.version.sdk=31").replace("ro.vndk.version=33", "ro.vndk.version=31"))
         val e = assertThrows(IOException::class.java) {
             runImport(source("system.img", gsiSystem()), source("vendor.img", badVendor))
         }

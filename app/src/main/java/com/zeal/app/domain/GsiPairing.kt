@@ -205,6 +205,16 @@ object GsiPairing {
                 "Only arm64-v8a is supported: the GSI manifest also lists ${badManifestAbis.joinToString(", ")}.",
             )
         }
+        val vendorSdk = vendor.sdk
+            ?: throw PairingException(
+                "Could not read ro.vendor.build.version.sdk from the vendor image. " +
+                    "It may not be an ext4 vendor image with a build.prop.",
+            )
+        val gsiSdk = gsi.sdk
+            ?: throw PairingException(
+                "Could not read ro.build.version.sdk from the GSI system image. " +
+                    "It may not be an ext4 GSI image with a build.prop.",
+            )
         checkArm64("GSI system image", gsi)
         checkArm64("vendor image", vendor)
 
@@ -220,11 +230,6 @@ object GsiPairing {
                     "Pair the GSI with Waydroid's MAINLINE arm64_only vendor image.",
             )
         }
-        val vendorSdk = vendor.sdk
-            ?: throw PairingException(
-                "Could not read ro.vendor.build.version.sdk from the vendor image. " +
-                    "It may not be an ext4 vendor image with a build.prop.",
-            )
         if (vendor.vndk != vendorSdk.toString()) {
             throw PairingException(
                 "The vendor image is not a Waydroid MAINLINE-style vendor: " +
@@ -233,11 +238,6 @@ object GsiPairing {
         }
 
         // 3. the GSI API level must be compatible with the vendor's
-        val gsiSdk = gsi.sdk
-            ?: throw PairingException(
-                "Could not read ro.build.version.sdk from the GSI system image. " +
-                    "It may not be an ext4 GSI image with a build.prop.",
-            )
         if (gsiSdk != manifest.apiLevel) {
             throw PairingException(
                 "The GSI manifest says API level ${manifest.apiLevel}, but the system image says API level $gsiSdk. " +
