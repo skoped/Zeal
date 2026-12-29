@@ -88,6 +88,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           NOTES=/tmp/fail-notes.txt
-          { echo "Failure for ${GITHUB_SHA}"; grep -nE "^e: |error:|FAILED|What went wrong|Test.*>|AssertionError|expected|actual|Exception" unit.log | tail -60 || true; echo "--- tail ---"; tail -40 unit.log; } > "$NOTES" 2>&1 || true
+          {
+            echo "Failure for ${GITHUB_SHA}"
+            echo "--- compile/test errors ---"
+            grep -nE "^e: |error:|FAILED|What went wrong|AssertionError|expected|actual|Exception" unit.log | tail -60 || true
+            echo "--- junit failures ---"
+            for f in app/build/test-results/testDebugUnitTest/*.xml; do
+              [ -f "$f" ] || continue
+              python3 - "$f" <<'PY'
+import sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception as e:
+    print("parse error", sys.argv[1], e)
+    sys.exit(0)
+for tc in root.iter("testcase"):
+    for fail in list(tc) + []:
+        if fail.tag in ("failure", "error"):
+            msg = (fail.get("message") or "").replace("\n", " ")[:300]
+            print("FAIL", tc.get("classname"), tc.get("name"), "::", msg)
+PY
+            done || true
+            echo "--- tail ---"
+            tail -25 unit.log
+          } > "$NOTES" 2>&1 || true
           head -c 20000 "$NOTES"
           gh release create "gsi-fail-${GITHUB_RUN_NUMBER}" --repo "${{ github.repository }}" --prerelease --title "GSI tests failure ${GITHUB_RUN_NUMBER}" --notes-file "$NOTES" || true
