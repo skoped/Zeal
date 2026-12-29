@@ -39,44 +39,54 @@ fun HomeScreen(
     }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHost) },
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Instances") },
+                title = {
+                    Column {
+                        Text("Instances", style = MaterialTheme.typography.headlineMedium)
+                        if (instances.isNotEmpty()) {
+                            Text(
+                                text = "${instances.size} box${if (instances.size == 1) "" else "es"}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
-                )
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
             )
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onCreateInstance,
+                shape = MaterialTheme.shapes.large,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("New Instance") },
             )
         },
-        modifier = modifier
+        modifier = modifier,
     ) { innerPadding ->
         AnimatedContent(
             targetState = instances.isEmpty(),
             transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "homeContent"
+            label = "homeContent",
         ) { isEmpty ->
             if (isEmpty) {
                 HomeEmptyState(
                     onCreateInstance = onCreateInstance,
-                    modifier = Modifier.fillMaxSize().padding(innerPadding)
+                    modifier = Modifier.fillMaxSize().padding(innerPadding),
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(innerPadding),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 8.dp,
-                        bottom = 88.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(items = instances, key = { it.id }) { instance ->
                         InstanceCard(
@@ -98,32 +108,45 @@ fun HomeScreen(
 @Composable
 private fun HomeEmptyState(onCreateInstance: () -> Unit, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.padding(32.dp),
+        modifier = modifier.padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            imageVector = Icons.Outlined.PhoneAndroid,
-            contentDescription = null,
-            modifier = Modifier.size(80.dp),
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-        )
-        Spacer(Modifier.height(20.dp))
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            tonalElevation = 2.dp,
+            modifier = Modifier.size(112.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Icon(
+                    imageVector = Icons.Outlined.PhoneAndroid,
+                    contentDescription = null,
+                    modifier = Modifier.size(56.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
         Text(
             text = "No instances yet",
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = "Create a virtual Android instance to get started. Download a ROM first if you haven't already.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(28.dp))
-        Button(onClick = onCreateInstance) {
+        Button(
+            onClick = onCreateInstance,
+            shape = MaterialTheme.shapes.large,
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
+        ) {
             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Create Instance")

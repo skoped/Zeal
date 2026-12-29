@@ -11,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,7 +25,8 @@ import com.zeal.app.data.models.VMInstance
 import com.zeal.app.data.models.VMStatus
 import com.zeal.app.ui.theme.*
 
-@OptIn(ExperimentalMaterial3Api::class)
+// Launcher-style row for an Android box instance: state, box name, RAM/disk and one
+// clear primary action (Start when stopped, Open when running).
 @Composable
 fun InstanceCard(
     instance: VMInstance,
@@ -39,183 +39,134 @@ fun InstanceCard(
     modifier: Modifier = Modifier,
 ) {
     var showMenu by remember { mutableStateOf(false) }
-
     val statusColor by animateColorAsState(
         targetValue = instance.status.toColor(),
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "statusColor"
+        label = "statusColor",
     )
+    val running = instance.status == VMStatus.RUNNING || instance.status == VMStatus.BOOTING
 
-    ElevatedCard(
+    Surface(
         onClick = { onCardClick(instance) },
         modifier = modifier.fillMaxWidth(),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(contentAlignment = Alignment.BottomEnd) {
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(54.dp)
+                        .clip(MaterialTheme.shapes.large)
                         .background(MaterialTheme.colorScheme.secondaryContainer),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(text = instance.iconEmoji, fontSize = 26.sp)
+                    Text(text = instance.iconEmoji, fontSize = 27.sp)
                 }
                 Box(
                     modifier = Modifier
-                        .size(14.dp)
+                        .size(16.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(2.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(2.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                            .background(statusColor)
-                    )
+                    Box(Modifier.fillMaxSize().clip(CircleShape).background(statusColor))
                 }
             }
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Text(
-                    text = instance.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                Text(
-                    text = "Box: ${instance.androidVersionDisplay}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "RAM ${instance.ramMb} MB · Disk ${instance.storageMb} MB",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    StatusChip(status = instance.status, color = statusColor)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = instance.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
                     if (instance.isRooted) SuChip()
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StatusChip(instance.status, statusColor)
+                    Text(
+                        text = "Box ${instance.androidVersionDisplay}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                Text(
+                    text = "RAM ${instance.ramMb} MB · Disk ${instance.storageMb} MB",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 when (instance.status) {
                     VMStatus.STOPPED, VMStatus.ERROR -> {
-                        FilledIconButton(
+                        FilledTonalButton(
                             onClick = { onLaunchClick(instance) },
-                            modifier = Modifier.size(40.dp),
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer
-                            )
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.height(36.dp),
                         ) {
-                            Icon(
-                                Icons.Filled.PlayArrow,
-                                contentDescription = "Start ${instance.name}",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Icon(Icons.Filled.PlayArrow, contentDescription = "Start ${instance.name}", modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Start", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                     VMStatus.RUNNING, VMStatus.BOOTING -> {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Button(
+                            onClick = { onConnectClick(instance) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.height(36.dp),
                         ) {
-                            FilledIconButton(
-                                onClick = { onConnectClick(instance) },
-                                modifier = Modifier.size(40.dp),
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                                )
-                            ) {
-                                Icon(
-                                    Icons.Filled.Cast,
-                                    contentDescription = "Connect to ${instance.name}",
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            FilledIconButton(
-                                onClick = { onStopClick(instance) },
-                                modifier = Modifier.size(40.dp),
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer
-                                )
-                            ) {
-                                Icon(
-                                    Icons.Filled.Stop,
-                                    contentDescription = "Stop ${instance.name}",
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            Icon(Icons.Filled.Cast, contentDescription = "Open ${instance.name}", modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Open", style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    else -> Spacer(Modifier.size(40.dp))
+                    VMStatus.PAUSED -> {
+                        FilledTonalButton(onClick = { onConnectClick(instance) }) { Text("Open") }
+                    }
                 }
-
                 Box {
-                    IconButton(
-                        onClick = { showMenu = true },
-                        modifier = Modifier.size(40.dp)
-                    ) {
+                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(32.dp)) {
                         Icon(
                             Icons.Filled.MoreVert,
                             contentDescription = "More options",
                             modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        if (instance.status == VMStatus.RUNNING || instance.status == VMStatus.BOOTING) {
+                        if (running) {
                             DropdownMenuItem(
                                 text = { Text("Open display") },
-                                onClick = {
-                                    showMenu = false
-                                    onConnectClick(instance)
-                                },
+                                onClick = { showMenu = false; onConnectClick(instance) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Stop") },
+                                onClick = { showMenu = false; onStopClick(instance) },
                             )
                         }
                         DropdownMenuItem(
                             text = { Text("Restart") },
-                            onClick = {
-                                showMenu = false
-                                onRestartClick(instance)
-                            },
+                            onClick = { showMenu = false; onRestartClick(instance) },
                         )
                         DropdownMenuItem(
                             text = { Text("View Details") },
-                            onClick = {
-                                showMenu = false
-                                onCardClick(instance)
-                            },
+                            onClick = { showMenu = false; onCardClick(instance) },
                         )
                         DropdownMenuItem(
                             text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                showMenu = false
-                                onDeleteClick(instance)
-                            },
-                            enabled = instance.status == VMStatus.STOPPED
+                            onClick = { showMenu = false; onDeleteClick(instance) },
+                            enabled = instance.status == VMStatus.STOPPED,
                         )
                     }
                 }
@@ -226,10 +177,10 @@ fun InstanceCard(
 
 @Composable
 private fun StatusChip(status: VMStatus, color: Color) {
-    Surface(color = color.copy(alpha = 0.15f), shape = RoundedCornerShape(6.dp)) {
+    Surface(color = color.copy(alpha = 0.16f), shape = RoundedCornerShape(50)) {
         Text(
             text = status.displayName(),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall,
             color = color,
             fontWeight = FontWeight.SemiBold,
@@ -239,10 +190,10 @@ private fun StatusChip(status: VMStatus, color: Color) {
 
 @Composable
 private fun SuChip() {
-    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(6.dp)) {
+    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(50)) {
         Text(
             text = "SU",
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onTertiaryContainer,
             fontWeight = FontWeight.Bold,

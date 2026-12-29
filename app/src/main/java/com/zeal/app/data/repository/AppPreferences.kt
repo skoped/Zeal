@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.zeal.app.data.models.GuestResolution
 import com.zeal.app.data.models.NavButtonsMode
 import com.zeal.app.data.models.ScreenFit
+import com.zeal.app.domain.SideBarState
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
@@ -40,6 +41,7 @@ class AppPreferences @Inject constructor(@ApplicationContext private val context
         val AVOID_CUTOUT = booleanPreferencesKey("avoid_cutout")
         val GUEST_NETWORK = booleanPreferencesKey("guest_network")
         val GPU_ACCELERATION = booleanPreferencesKey("gpu_acceleration")
+        val SIDE_BAR = stringPreferencesKey("side_control_bar")
     }
 
     companion object {
@@ -100,6 +102,10 @@ class AppPreferences @Inject constructor(@ApplicationContext private val context
         .catchIO()
         .map { it[Keys.GPU_ACCELERATION] ?: true }
 
+    val sideBar: Flow<SideBarState> = store.data
+        .catchIO()
+        .map { SideBarState.decode(it[Keys.SIDE_BAR] ?: SideBarState.DEFAULT) }
+
     suspend fun setDynamicColor(value: Boolean) = store.edit { it[Keys.DYNAMIC_COLOR] = value }
 
     suspend fun setKeepScreenOn(value: Boolean) = store.edit { it[Keys.KEEP_SCREEN_ON] = value }
@@ -125,6 +131,8 @@ class AppPreferences @Inject constructor(@ApplicationContext private val context
     suspend fun setGuestNetwork(value: Boolean) = store.edit { it[Keys.GUEST_NETWORK] = value }
 
     suspend fun setGpuAcceleration(value: Boolean) = store.edit { it[Keys.GPU_ACCELERATION] = value }
+
+    suspend fun setSideBar(value: SideBarState) = store.edit { it[Keys.SIDE_BAR] = value.normalized().encode() }
 
     private fun Flow<Preferences>.catchIO() = catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
 }

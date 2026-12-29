@@ -3,7 +3,9 @@ package com.zeal.app.ui.theme
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -39,6 +41,17 @@ private val VineLightColorScheme = lightColorScheme(
     onSurfaceVariant = VineNeutralVariant30,
     outline = VineNeutralVariant50,
     outlineVariant = VineNeutralVariant80,
+    surfaceTint = VineGreen40,
+    inverseSurface = VineNeutral20,
+    inverseOnSurface = VineNeutral95,
+    inversePrimary = VineGreen80,
+    surfaceDim = VineNeutralVariant90,
+    surfaceBright = VineNeutral99,
+    surfaceContainerLowest = VineNeutral99,
+    surfaceContainerLow = VineNeutral95,
+    surfaceContainer = VineNeutral90,
+    surfaceContainerHigh = VineNeutralVariant90,
+    surfaceContainerHighest = VineNeutralVariant80,
 )
 
 private val VineDarkColorScheme = darkColorScheme(
@@ -66,8 +79,20 @@ private val VineDarkColorScheme = darkColorScheme(
     onSurfaceVariant = VineNeutralVariant80,
     outline = VineNeutralVariant60,
     outlineVariant = VineNeutralVariant30,
+    surfaceTint = VineGreen80,
+    inverseSurface = VineNeutral90,
+    inverseOnSurface = VineNeutral20,
+    inversePrimary = VineGreen40,
+    surfaceDim = VineNeutral10,
+    surfaceBright = VineNeutral20,
+    surfaceContainerLowest = VineNeutral10,
+    surfaceContainerLow = VineNeutral20,
+    surfaceContainer = VineNeutral20,
+    surfaceContainerHigh = VineNeutralVariant30,
+    surfaceContainerHighest = VineNeutralVariant30,
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WayondroidTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Boolean = true, content: @Composable () -> Unit) {
     val colorScheme = when {
@@ -91,8 +116,9 @@ fun WayondroidTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Bo
         }
     }
 
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = colorScheme,
+        motionScheme = MotionScheme.expressive(),
         typography = VineTypography,
         content = content,
     )

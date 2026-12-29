@@ -368,6 +368,8 @@ fun RawImageImportDialog(
     AlertDialog(
         // A tap outside must not throw away minutes of copying
         onDismissRequest = { if (progress == null) onClose() },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text("Import a system image") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -428,6 +430,8 @@ fun GsiImportDialog(
     val progress = state.progress
     AlertDialog(
         onDismissRequest = { if (progress == null) onClose() },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text("Make a GSI box (.vrom)") },
         text = {
             Column(

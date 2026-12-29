@@ -14,6 +14,7 @@ import com.zeal.app.data.models.VMInstance
 import com.zeal.app.data.models.VMStatus
 import com.zeal.app.data.repository.AppPreferences
 import com.zeal.app.data.repository.InstanceRepository
+import com.zeal.app.domain.SideBarState
 import com.zeal.app.domain.VineVMManager
 import com.zeal.app.helper.GuestProtocol
 import com.zeal.app.helper.TouchPoint
@@ -33,12 +34,13 @@ import kotlinx.coroutines.launch
 class VMDisplayViewModel @Inject constructor(
     private val vmManager: VineVMManager,
     private val instanceRepo: InstanceRepository,
-    prefs: AppPreferences,
+    private val prefs: AppPreferences,
 ) : ViewModel() {
 
     val navButtons: StateFlow<NavButtonsMode> = prefs.navButtons.stateIn(viewModelScope, SharingStarted.Eagerly, NavButtonsMode.HIDDEN)
     val screenFit: StateFlow<ScreenFit> = prefs.screenFit.stateIn(viewModelScope, SharingStarted.Eagerly, ScreenFit.FILL)
     val avoidCutout: StateFlow<Boolean> = prefs.avoidCutout.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val sideBar: StateFlow<SideBarState> = prefs.sideBar.stateIn(viewModelScope, SharingStarted.Eagerly, SideBarState())
 
     var instanceName by mutableStateOf("")
         private set
@@ -214,6 +216,14 @@ class VMDisplayViewModel @Inject constructor(
     fun stopInstance() {
         val current = instance ?: return
         vmManager.stopInstance(current)
+    }
+
+    fun setSideBarExpanded(expanded: Boolean) {
+        viewModelScope.launch { prefs.setSideBar(sideBar.value.withExpanded(expanded)) }
+    }
+
+    fun setSideBarPosition(fraction: Float) {
+        viewModelScope.launch { prefs.setSideBar(sideBar.value.withPosition(fraction)) }
     }
 
     override fun onCleared() {

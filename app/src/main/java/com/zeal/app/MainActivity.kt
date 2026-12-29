@@ -332,6 +332,7 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
                 VMDisplayScreen(
                     instanceId = id,
                     onBack = { navController.popBackStack() },
+                    onOpenSettings = { navController.navigate(Screen.Settings.route) },
                     modifier = Modifier.fillMaxSize(),
                 )
             }

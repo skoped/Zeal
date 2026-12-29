@@ -287,6 +287,8 @@ fun MonitorScreen(
     processPendingKill?.let { target ->
         AlertDialog(
             onDismissRequest = { processPendingKill = null },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = {
                 Icon(
                     Icons.Filled.Warning,
@@ -326,6 +328,8 @@ fun MonitorScreen(
     if (showKillOrphansDialog) {
         AlertDialog(
             onDismissRequest = { showKillOrphansDialog = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = {
                 Icon(
                     Icons.Filled.Warning,
@@ -366,6 +370,8 @@ fun MonitorScreen(
     if (showKillAllDialog) {
         AlertDialog(
             onDismissRequest = { showKillAllDialog = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = {
                 Icon(
                     Icons.Filled.DeleteForever,

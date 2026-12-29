@@ -67,14 +67,16 @@ import com.zeal.app.data.models.VMStatus
 import com.zeal.app.helper.GuestProtocol
 import com.zeal.app.helper.TouchPoint
 import com.zeal.app.ui.GuestKeys
+import com.zeal.app.ui.components.SideControlBar
 import com.zeal.app.ui.viewmodel.VMDisplayViewModel
 import kotlinx.coroutines.delay
 
 private const val CONTROLS_TIMEOUT_MS = 4000L
 
 @Composable
-fun VMDisplayScreen(instanceId: String, onBack: () -> Unit, modifier: Modifier = Modifier, vm: VMDisplayViewModel = hiltViewModel()) {
+fun VMDisplayScreen(instanceId: String, onBack: () -> Unit, onOpenSettings: () -> Unit = {}, modifier: Modifier = Modifier, vm: VMDisplayViewModel = hiltViewModel()) {
     val navButtons by vm.navButtons.collectAsStateWithLifecycle()
+    val sideBar by vm.sideBar.collectAsStateWithLifecycle()
     val screenFit by vm.screenFit.collectAsStateWithLifecycle()
     val avoidCutout by vm.avoidCutout.collectAsStateWithLifecycle()
 
@@ -173,6 +175,21 @@ fun VMDisplayScreen(instanceId: String, onBack: () -> Unit, modifier: Modifier =
                     onBack()
                 },
                 modifier = Modifier.padding(bottom = 24.dp),
+            )
+        }
+
+        if (vm.isActive) {
+            SideControlBar(
+                state = sideBar,
+                onExpandedChange = vm::setSideBarExpanded,
+                onPositionChange = vm::setSideBarPosition,
+                onPower = { vm.pressKey(KeyEvent.KEYCODE_POWER) },
+                onVolumeUp = { vm.pressKey(KeyEvent.KEYCODE_VOLUME_UP) },
+                onVolumeDown = { vm.pressKey(KeyEvent.KEYCODE_VOLUME_DOWN) },
+                onBack = vm::pressBack,
+                onHome = vm::pressHome,
+                onRecents = vm::pressRecents,
+                onSettings = onOpenSettings,
             )
         }
 

@@ -113,15 +113,27 @@ fun InstanceDetailScreen(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(instance.iconEmoji, style = MaterialTheme.typography.displaySmall)
-                Column {
-                    Text(instance.androidVersionDisplay, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        instance.status.name.lowercase().replaceFirstChar { it.uppercase() },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(instance.iconEmoji, style = MaterialTheme.typography.displaySmall)
+                    Column {
+                        Text(instance.name, style = MaterialTheme.typography.headlineSmall)
+                        Text(instance.androidVersionDisplay, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            instance.status.name.lowercase().replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                        )
+                    }
                 }
             }
 
@@ -211,7 +223,8 @@ fun InstanceDetailScreen(
                         TextButton(onClick = { vm.refreshDiagnostics() }) { Text("Refresh") }
                     }
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = MaterialTheme.shapes.large,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         SelectionContainer {
@@ -235,7 +248,8 @@ fun InstanceDetailScreen(
 
             if (showDiagnostics) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     SelectionContainer {
@@ -255,6 +269,8 @@ fun InstanceDetailScreen(
     if (showDeleteConfirm && dialogInstance != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Delete ${dialogInstance.name}?") },
             text = { Text("This removes the instance and its storage. This can't be undone.") },
             confirmButton = {
@@ -360,6 +376,8 @@ private fun SystemImageSection(state: SystemImageUiState, roms: List<ROMImage>, 
     if (choosing) {
         AlertDialog(
             onDismissRequest = { choosing = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Replace the system image?") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -425,6 +443,8 @@ private fun SnapshotsSection(
     pendingRestore?.let { name ->
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Restore $name?") },
             text = { Text("The instance's current disk is replaced by this snapshot. This can't be undone.") },
             confirmButton = {
