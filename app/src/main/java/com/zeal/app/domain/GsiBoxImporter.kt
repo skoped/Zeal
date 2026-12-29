@@ -62,7 +62,10 @@ class GsiBoxImporter {
         val part = File(output.parentFile, "${output.name}.part")
         try {
             val systemExpanded = expandedSize(system)
-            val vendorExpanded = vendor?.let { expandedSize(it) }
+            val vendorExpanded = vendor?.let {
+                // A picked vendor zip is unpacked later; do not treat the zip as an image.
+                if (it.name.lowercase().endsWith(".zip")) null else expandedSize(it)
+            }
             val needed = (systemExpanded ?: 0L) + (vendorExpanded ?: 0L)
             if (freeBytes != null && needed > 0) {
                 val required = needed * 2 + SAFETY_BYTES

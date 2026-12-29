@@ -77,11 +77,13 @@ object ImagePropReader {
         var carry = ByteArray(0)
         fun consume(line: ByteArray) {
             var start = 0
-            // ext4 block padding before a file can leave NULs in front of a line
-            while (start < line.size && !isKeyChar(line[start])) start++
             var end = line.size
-            while (end > start && (line[end - 1] == '\r'.code.toByte() || line[end - 1] == 0.toByte())) end--
-            if (start >= end || line[start] == '#'.code.toByte()) return
+            fun isPad(b: Byte) = b == 0.toByte() || b == '\r'.code.toByte() || b == ' '.code.toByte() || b == '\t'.code.toByte()
+            // ext4 block padding before a file can leave NULs in front of a line
+            while (start < end && isPad(line[start])) start++
+            while (end > start && isPad(line[end - 1])) end--
+            // commented out property lines must not count
+            if (start >= end || line[start] == '#'.code.toByte() || !isKeyChar(line[start])) return
             var eq = start
             while (eq < end && line[eq] != '='.code.toByte()) {
                 if (!isKeyChar(line[eq])) return
