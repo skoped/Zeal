@@ -60,11 +60,8 @@ jobs:
       - name: Use stable CI debug keystore
         run: |
           mkdir -p ~/.android
-          if [ -f ci/test-debug.keystore ]; then
-            cp ci/test-debug.keystore ~/.android/debug.keystore
-          else
-            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          fi
+          test -f ci/test-debug.keystore
+          cp ci/test-debug.keystore ~/.android/debug.keystore
 
       - name: Install Android SDK 37, build-tools, NDK, CMake
         run: |
@@ -203,6 +200,17 @@ jobs:
       - name: Fetch guest browser (FOSS Browser, F-Droid)
         run: bash scripts/rootless/fetch-browser.sh --lib-so
 
+      - name: Compute build number
+        id: build_number
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LAST=$(gh release list --repo "${{ github.repository }}" --limit 100 --json tagName -q '.[].tagName' | grep -E '^build-[0-9]+$' | sed 's/^build-//' | sort -n | tail -1)
+          NEXT=$(( ${LAST:-0} + 1 ))
+          echo "number=${NEXT}" >> "$GITHUB_OUTPUT"
+          echo "tag=build-${NEXT}" >> "$GITHUB_OUTPUT"
+          echo "Build number: build-${NEXT}"
+
       - name: Configure release signing
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -223,7 +231,7 @@ jobs:
           else
             echo "::notice::RELEASE_KEYSTORE_BASE64 secret not set; falling back to the CI debug keystore for release signing."
             cat > keystore.properties <<PROPS
-          storeFile=${HOME}/.android/debug.keystore
+          storeFile=${GITHUB_WORKSPACE}/ci/test-debug.keystore
           storePassword=android
           keyAlias=androiddebugkey
           keyPassword=android
@@ -231,6 +239,8 @@ jobs:
           fi
 
       - name: Build release and debug APKs
+        env:
+          ZEAL_BUILD_NUMBER: ${{ steps.build_number.outputs.number }}
         run: |
           set -o pipefail
           export CMAKE_BUILD_PARALLEL_LEVEL="$(nproc)"
@@ -296,11 +306,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          LAST=$(gh release list --repo "${{ github.repository }}" --limit 100 --json tagName -q '.[].tagName' | grep -E '^build-[0-9]+$' | sed 's/^build-//' | sort -n | tail -1)
-          NEXT=$(( ${LAST:-0} + 1 ))
-          TAG="build-${NEXT}"
+          TAG="${{ steps.build_number.outputs.tag }}"
           gh release create "$TAG" Zeal-release-arm64.apk Zeal-debug-arm64.apk \
             --repo "${{ github.repository }}" \
             --prerelease \
             --title "Zeal ${TAG}" \
-            --notes "Automated release and debug APKs (arm64-v8a) from workflow run ${GITHUB_RUN_ID} at ${GITHUB_SHA}."
+            --notes "Automated release and debug APKs (arm64-v8a) from workflow run ${GITHUB_RUN_ID} at ${GITHUB_SHA}; version ${TAG}."
