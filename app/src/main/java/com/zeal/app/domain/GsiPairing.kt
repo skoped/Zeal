@@ -29,7 +29,7 @@ class PairingException(message: String) : IOException(message)
 
 // What the pairing rules read from one image. Empty or null means the image
 // did not contain that property.
-data class ImageProps(
+data class GsiImageProps(
     val sdk: Int? = null,
     val release: String = "",
     val abi: String = "",
@@ -126,7 +126,7 @@ object ImagePropReader {
     private const val MAX_LINE = 4096
     private const val BUFFER = 64 * 1024
 
-    fun props(map: Map<String, String>): ImageProps {
+    fun props(map: Map<String, String>): GsiImageProps {
         fun get(key: String) = map[key].orEmpty()
         fun sdkOf(key: String): Int? = map[key]?.trim()?.toIntOrNull()
         val gsi = map["ro.build.version.sdk"] != null
@@ -138,7 +138,7 @@ object ImagePropReader {
         val fingerprint = get(prefix + "build.fingerprint").ifEmpty { get("ro.system.build.fingerprint") }
         val brand = get(prefix + "product.brand").ifEmpty { get("ro.product.brand") }
         val manufacturer = get(prefix + "product.manufacturer").ifEmpty { get("ro.product.manufacturer") }
-        return ImageProps(
+        return GsiImageProps(
             sdk = sdk,
             release = release,
             abi = abi,
@@ -155,7 +155,7 @@ object ImagePropReader {
     private fun splitList(value: String): List<String> =
         value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
-    fun readGsi(file: File): ImageProps {
+    fun readGsi(file: File): GsiImageProps {
         val map = LinkedHashMap<String, String>()
         // For a system image, both ro.build.* and its own vendor props are absent;
         // only take properties that scan found, mapped by their plain names.
@@ -174,7 +174,7 @@ object ImagePropReader {
         return props(map)
     }
 
-    fun readVendor(file: File): ImageProps {
+    fun readVendor(file: File): GsiImageProps {
         // Vendor images use ro.vendor.* names; map them to the shared props() view
         val raw = read(file)
         val map = LinkedHashMap<String, String>()
@@ -197,7 +197,7 @@ object ImagePropReader {
 object GsiPairing {
     const val ARM64 = "arm64-v8a"
 
-    fun check(manifest: GsiManifest, gsi: ImageProps, vendor: ImageProps): PairingRecord {
+    fun check(manifest: GsiManifest, gsi: GsiImageProps, vendor: GsiImageProps): PairingRecord {
         // 1. arm64 only, on both halves
         val badManifestAbis = manifest.abis.filter { it != ARM64 }
         if (badManifestAbis.isNotEmpty()) {
@@ -269,7 +269,7 @@ object GsiPairing {
         )
     }
 
-    private fun checkArm64(what: String, props: ImageProps) {
+    private fun checkArm64(what: String, props: GsiImageProps) {
         val listed = props.abilist.ifEmpty { listOf(props.abi).filter { it.isNotEmpty() } }
         if (listed.isEmpty()) {
             throw PairingException("Could not read the ABI from the $what. Only arm64-v8a is supported.")
