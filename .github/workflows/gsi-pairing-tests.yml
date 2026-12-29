@@ -95,20 +95,8 @@ jobs:
             echo "--- junit failures ---"
             for f in app/build/test-results/testDebugUnitTest/*.xml; do
               [ -f "$f" ] || continue
-              python3 - "$f" <<'PY'
-import sys, xml.etree.ElementTree as ET
-try:
-    root = ET.parse(sys.argv[1]).getroot()
-except Exception as e:
-    print("parse error", sys.argv[1], e)
-    sys.exit(0)
-for tc in root.iter("testcase"):
-    for fail in list(tc) + []:
-        if fail.tag in ("failure", "error"):
-            msg = (fail.get("message") or "").replace("\n", " ")[:300]
-            print("FAIL", tc.get("classname"), tc.get("name"), "::", msg)
-PY
-            done || true
+              python3 -c "import sys,xml.etree.ElementTree as ET; [print('FAIL', tc.get('classname'), tc.get('name'), 'MSG', (f.get('message') or '').replace(chr(10),' ')[:500]) for tc in ET.parse(sys.argv[1]).getroot().iter('testcase') for f in tc if f.tag in ('failure','error')]" "$f" || true
+            done
             echo "--- tail ---"
             tail -25 unit.log
           } > "$NOTES" 2>&1 || true
