@@ -53,6 +53,7 @@ import com.zeal.app.ui.screens.HomeScreen
 import com.zeal.app.ui.screens.InstanceDetailScreen
 import com.zeal.app.ui.screens.LicenseDetailScreen
 import com.zeal.app.ui.screens.LicensesScreen
+import com.zeal.app.ui.screens.LimitsScreen
 import com.zeal.app.ui.screens.MonitorScreen
 import com.zeal.app.ui.screens.ROMDetailScreen
 import com.zeal.app.ui.screens.ROMsScreen
@@ -252,6 +253,7 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
                     settings = settings,
                     onSettingsChange = onSettingsChange,
                     onAboutClick = { navController.navigate(Screen.About.route) },
+                    onLimitsClick = { navController.navigate(Screen.Limits.route) },
                     onOpenShortcuts = { navController.navigate(Screen.AppShortcuts.route) },
                     shizukuStatus = shizukuStatus,
                     onRequestShizukuPermission = shizukuVm::requestPermission,
@@ -263,6 +265,13 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
 
             composable(Screen.AppShortcuts.route) {
                 AppShortcutsScreen(
+                    onBack = { navController.popBackStack() },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            composable(Screen.Limits.route) {
+                LimitsScreen(
                     onBack = { navController.popBackStack() },
                     modifier = Modifier.fillMaxSize(),
                 )

@@ -13,8 +13,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.zeal.app.BuildConfig
+import com.zeal.app.R
 import com.zeal.app.data.models.GuestResolution
 import com.zeal.app.data.models.NavButtonsMode
 import com.zeal.app.data.models.ScreenFit
@@ -45,6 +47,7 @@ fun SettingsScreen(
     settings: AppSettings,
     onSettingsChange: (AppSettings) -> Unit,
     onAboutClick: () -> Unit,
+    onLimitsClick: () -> Unit,
     onOpenShortcuts: () -> Unit,
     shizukuStatus: ShizukuStatus,
     onRequestShizukuPermission: () -> Unit,
@@ -211,6 +214,12 @@ fun SettingsScreen(
             }
 
             SettingsSection(title = "About") {
+                NavigateSettingsItem(
+                    icon = Icons.Outlined.Warning,
+                    title = stringResource(R.string.limits_settings_title),
+                    subtitle = stringResource(R.string.limits_settings_subtitle),
+                    onClick = onLimitsClick,
+                )
                 NavigateSettingsItem(
                     icon = Icons.Outlined.Info,
                     title = "About Wayondroid",

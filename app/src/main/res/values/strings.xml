@@ -1,4 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Zeal</string>
+
+    <!-- Limits page and Settings row -->
+    <string name="limits_title">Limits</string>
+    <string name="limits_back">Back</string>
+    <string name="limits_settings_title">Limits</string>
+    <string name="limits_settings_subtitle">What Zeal cannot do yet</string>
+    <string name="limits_intro">Zeal runs Android guests on a stock phone without root. That has limits. This page lists them so you find them before you hit them. Zeal is experimental. No GSI boot has been verified on a real phone yet.</string>
+
+    <string name="limits_networking_title">Networking</string>
+    <string name="limits_networking_body">Android\'s network daemon (netd) does not work as-is without root. A guest may have no network, or only partly working network. What you see: apps in the guest cannot reach the internet, or some apps fail when they try to use the network. A ROM-side patch may be needed for reliable guest networking.</string>
+
+    <string name="limits_storage_title">FUSE and shared storage</string>
+    <string name="limits_storage_body">There is no FUSE in the guest without root. FUSE is how normal Android shares storage between apps and the phone. What does not work: the guest cannot see host folders the way a normal Android device does. Shared storage between the phone and the guest is limited.</string>
+
+    <string name="limits_apps32_title">32-bit apps</string>
+    <string name="limits_apps32_body">The guest is arm64 only. What does not work: 32-bit-only apps cannot install or run. An app must have an arm64 build to work in the guest.</string>
+
+    <string name="limits_snapshots_title">Snapshots and app icons</string>
+    <string name="limits_snapshots_body">Snapshots are not supported yet. Every start is a cold boot. App icons are not supported yet. Icons may be blank in the launcher and in app lists.</string>
+
+    <string name="limits_phantom_title">Phantom process killer</string>
+    <string name="limits_phantom_body">Android may kill the guest\'s child processes to save memory or battery. This can stop the guest without a clear error. You can turn this monitor off from a computer with USB debugging: adb shell settings put global settings_enable_monitor_phantom_procs false\n\nThis needs a computer and a USB cable. The command changes a system setting on the phone. It does not need root, but it does need adb access.</string>
+
+    <string name="limits_gpu_title">GPU</string>
+    <string name="limits_gpu_body">GPU acceleration is experimental. It needs a Vulkan driver that can draw the whole display. CPU rendering is not available as a fallback. What you see when it fails: a black or frozen display, or the GPU host process dies and the guest stops.</string>
+
+    <string name="limits_pagesize_title">Kernel page size</string>
+    <string name="limits_pagesize_body">A guest with 4 KB pages does not work on a phone with a 16 KB page kernel. The OnePlus 15 this app is written for has a 4 KB kernel, so this limit does not apply to that phone. The general rule is: the guest page size must match the phone kernel\'s page size.</string>
+
+    <string name="limits_pairing_title">Vendor pairing</string>
+    <string name="limits_pairing_body">A GSI box needs a matching Waydroid MAINLINE vendor image, not an OEM vendor image. The rules are:\n• arm64 only, on both the GSI system image and the vendor image;\n• the vendor must be a Waydroid MAINLINE-style vendor;\n• the API levels must be equal, or the GSI may be one level newer with the same major version.\n\nZeal checks these rules before packing the box and before any boot attempt. A failed check names the rule or the property that failed. See docs/gsi-bridge.md for what the system-side bridge overlay adds and what it does not bridge.</string>
+
+    <string name="limits_untested_title">Untested ground</string>
+    <string name="limits_untested_body">No GSI boot has been verified on a real phone yet. A stock GSI may fail to boot or stop at any stage. Zeal tries to log the failed stage so you can report it. Treat any GSI boot as an experiment.</string>
 </resources>

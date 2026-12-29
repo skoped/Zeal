@@ -36,6 +36,7 @@ sealed class Screen(val route: String) {
     }
     data object AppShortcuts : Screen("app_shortcuts")
     data object About : Screen("about")
+    data object Limits : Screen("limits")
     data object Licenses : Screen("licenses")
     data object LicenseDetail : Screen("license/{libraryIndex}") {
         fun createRoute(libraryIndex: Int) = "license/$libraryIndex"
