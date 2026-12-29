@@ -183,13 +183,15 @@ fun VMDisplayScreen(instanceId: String, onBack: () -> Unit, onOpenSettings: () -
                 state = sideBar,
                 onExpandedChange = vm::setSideBarExpanded,
                 onPositionChange = vm::setSideBarPosition,
-                onPower = { vm.pressKey(KeyEvent.KEYCODE_POWER) },
-                onVolumeUp = { vm.pressKey(KeyEvent.KEYCODE_VOLUME_UP) },
-                onVolumeDown = { vm.pressKey(KeyEvent.KEYCODE_VOLUME_DOWN) },
-                onBack = vm::pressBack,
-                onHome = vm::pressHome,
-                onRecents = vm::pressRecents,
+                onEdgeChange = vm::setSideBarEdge,
+                onPower = { vm.pressSideBarKey(KeyEvent.KEYCODE_POWER) },
+                onVolumeUp = { vm.pressSideBarKey(KeyEvent.KEYCODE_VOLUME_UP) },
+                onVolumeDown = { vm.pressSideBarKey(KeyEvent.KEYCODE_VOLUME_DOWN) },
+                onBack = { vm.pressSideBarKey(KeyEvent.KEYCODE_BACK) },
+                onHome = { vm.pressSideBarKey(KeyEvent.KEYCODE_HOME) },
+                onRecents = { vm.pressSideBarKey(KeyEvent.KEYCODE_APP_SWITCH) },
                 onSettings = onOpenSettings,
+                notice = vm.sideBarNotice,
             )
         }
 

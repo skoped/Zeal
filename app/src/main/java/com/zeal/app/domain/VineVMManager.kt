@@ -329,14 +329,16 @@ class VineVMManager @Inject constructor(
     }
 
     // Keys are fire and forget for the agent, so a ping decides between it and the guest's own `input` tool
-    suspend fun pressKey(instanceId: String, keycode: Int) {
+    // Returns true when the key reached the guest input channel, false when every
+    // channel rejected it. The path itself is unchanged: agent key line, else guest input keyevent.
+    suspend fun pressKey(instanceId: String, keycode: Int): Boolean {
         val engine = helperFor(instanceId)
         if (engine.request("agent", instanceId, "1500", "ping").ok) {
             engine.send("agent_send", instanceId, GuestProtocol.keyLine(keycode, true))
             engine.send("agent_send", instanceId, GuestProtocol.keyLine(keycode, false))
-            return
+            return true
         }
-        engine.request("exec", instanceId, "5000", "input", "keyevent", keycode.toString())
+        return engine.request("exec", instanceId, "5000", "input", "keyevent", keycode.toString()).ok
     }
 
     fun sendKey(instanceId: String, keycode: Int, down: Boolean) {

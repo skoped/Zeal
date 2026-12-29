@@ -7,10 +7,11 @@ import org.junit.Test
 
 class SideBarStateTest {
     @Test
-    fun defaultIsCollapsedInTheMiddle() {
+    fun defaultIsCollapsedInTheMiddleOnRightEdge() {
         val state = SideBarState()
         assertFalse(state.expanded)
         assertEquals(0.5f, state.positionFraction, 0.0001f)
+        assertEquals(SideBarEdge.RIGHT, state.edge)
     }
 
     @Test
@@ -20,6 +21,7 @@ class SideBarStateTest {
         val restoredOpen = SideBarState.decode(savedOpen)
         assertTrue(restoredOpen.expanded)
         assertEquals(0.25f, restoredOpen.positionFraction, 0.0001f)
+        assertEquals(SideBarEdge.RIGHT, restoredOpen.edge)
 
         val closed = open.withExpanded(false)
         val restoredClosed = SideBarState.decode(closed.encode())
@@ -42,12 +44,35 @@ class SideBarStateTest {
     }
 
     @Test
+    fun edgeRoundTripsAndToggles() {
+        val left = SideBarState(expanded = true, positionFraction = 0.1f).withEdge(SideBarEdge.LEFT)
+        val restored = SideBarState.decode(left.encode())
+        assertTrue(restored.expanded)
+        assertEquals(0.1f, restored.positionFraction, 0.0001f)
+        assertEquals(SideBarEdge.LEFT, restored.edge)
+
+        val right = left.withEdge(left.edge.opposite())
+        assertEquals(SideBarEdge.RIGHT, right.edge)
+        assertEquals(SideBarEdge.RIGHT, SideBarState.decode(right.encode()).edge)
+    }
+
+    @Test
+    fun legacyTwoPartValueStaysOnRightEdge() {
+        val restored = SideBarState.decode("1:0.7500")
+        assertTrue(restored.expanded)
+        assertEquals(0.75f, restored.positionFraction, 0.0001f)
+        assertEquals(SideBarEdge.RIGHT, restored.edge)
+    }
+
+    @Test
     fun invalidStoredValueFallsBackToDefault() {
         assertEquals(SideBarState(), SideBarState.decode(null))
         assertEquals(SideBarState(), SideBarState.decode(""))
         assertEquals(SideBarState(), SideBarState.decode("garbage"))
         assertEquals(SideBarState(), SideBarState.decode("1:not-a-number"))
         assertEquals(SideBarState(), SideBarState.decode("2:0.5"))
+        assertEquals(SideBarState(), SideBarState.decode("1:0.5:middle"))
+        assertEquals(SideBarState(), SideBarState.decode("1:0.5:left:extra"))
     }
 
     @Test

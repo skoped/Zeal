@@ -14,6 +14,7 @@ import com.zeal.app.data.models.VMInstance
 import com.zeal.app.data.models.VMStatus
 import com.zeal.app.data.repository.AppPreferences
 import com.zeal.app.data.repository.InstanceRepository
+import com.zeal.app.domain.SideBarEdge
 import com.zeal.app.domain.SideBarState
 import com.zeal.app.domain.VineVMManager
 import com.zeal.app.helper.GuestProtocol
@@ -41,6 +42,8 @@ class VMDisplayViewModel @Inject constructor(
     val screenFit: StateFlow<ScreenFit> = prefs.screenFit.stateIn(viewModelScope, SharingStarted.Eagerly, ScreenFit.FILL)
     val avoidCutout: StateFlow<Boolean> = prefs.avoidCutout.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val sideBar: StateFlow<SideBarState> = prefs.sideBar.stateIn(viewModelScope, SharingStarted.Eagerly, SideBarState())
+    var sideBarNotice by mutableStateOf<String?>(null)
+        private set
 
     var instanceName by mutableStateOf("")
         private set
@@ -213,6 +216,19 @@ class VMDisplayViewModel @Inject constructor(
         viewModelScope.launch { vmManager.pressKey(id, keycode) }
     }
 
+    // Side bar key press: if the engine rejects every input channel, tell the user
+    // plainly instead of doing nothing. Any later success clears the message.
+    fun pressSideBarKey(keycode: Int) {
+        val id = instance?.id ?: run {
+            sideBarNotice = "not wired yet"
+            return
+        }
+        viewModelScope.launch {
+            val ok = vmManager.pressKey(id, keycode)
+            sideBarNotice = if (ok) null else "not wired yet"
+        }
+    }
+
     fun stopInstance() {
         val current = instance ?: return
         vmManager.stopInstance(current)
@@ -224,6 +240,10 @@ class VMDisplayViewModel @Inject constructor(
 
     fun setSideBarPosition(fraction: Float) {
         viewModelScope.launch { prefs.setSideBar(sideBar.value.withPosition(fraction)) }
+    }
+
+    fun setSideBarEdge(edge: SideBarEdge) {
+        viewModelScope.launch { prefs.setSideBar(sideBar.value.withEdge(edge)) }
     }
 
     override fun onCleared() {
