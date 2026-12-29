@@ -65,6 +65,7 @@ import com.zeal.app.ui.screens.VMDisplayScreen
 import com.zeal.app.ui.theme.WayondroidTheme
 import com.zeal.app.ui.viewmodel.AboutViewModel
 import com.zeal.app.ui.viewmodel.CatalogViewModel
+import com.zeal.app.ui.viewmodel.DownloadsViewModel
 import com.zeal.app.ui.viewmodel.HomeViewModel
 import com.zeal.app.ui.viewmodel.ROMsViewModel
 import com.zeal.app.ui.viewmodel.SettingsViewModel
