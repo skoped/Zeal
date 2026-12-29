@@ -83,6 +83,7 @@ jobs:
             --tests "com.zeal.app.domain.StartQueueTest" \
             --tests "com.zeal.app.domain.DownloadQueueTest" \
             --tests "com.zeal.app.domain.ResourceChecksTest" \
+            --tests "com.zeal.app.domain.SideBarStateTest" \
             --no-daemon --stacktrace 2>&1 | tee unit.log
 
       - name: Report failure
