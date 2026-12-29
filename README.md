@@ -1,188 +1,83 @@
-<div align="center">
+<p align="center">
+  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png" alt="Zeal logo" width="180" height="180">
+</p>
 
-# anYemu
+<h1 align="center">Zeal</h1>
 
-**A second Android UI inside an ordinary app — no root, no reboot, no risk to the host ROM.**
+<p align="center"><strong>Run Android GSIs on an unrooted phone, with a floating control bar over the guest.</strong></p>
 
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+<p align="center"><a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="License: GPL-3.0"></a></p>
 
-</div>
+Zeal is an Android app (`com.zeal.app`) that boots plain Android GSIs inside a normal app on a stock, unrooted phone. It keeps several guest instances with their own storage, RAM, display settings and logs. While a guest is running, a floating side control bar sits over the guest display and sends keys, volume and navigation controls into the guest. Zeal is written for the stock OnePlus 15 (arm64) and is experimental.
 
-anYemu is a ROM-first userspace runtime: it boots a real container-ready
-Android image (`.vrom` box) inside a normal app on a stock, unrooted phone.
-Nothing in the host system partition, boot chain or user data outside the
-app sandbox is modified, and uninstalling the app removes everything.
+## How Zeal differs from anYemu and Wayondroid
 
-**Built for phones like Xiaomi 15 (12 GB)**, arm64-only product builds are
-produced by GitHub Actions (`.github/workflows/build-wayondroid.yml`), which
-publishes a Release APK per run.
+Zeal is a fork of [anYemu](https://github.com/lwar780/anYemu) by lwar780, which itself builds on [Wayondroid](https://github.com/yoro1836/wayondroid) by yoro1836. Zeal keeps the rootless engine and adds:
 
-## Background GSI factory
+- **Plain GSI import.** On the ROMs screen, open **GSI box** and pick a plain `system.img` plus an optional `vendor.img` (or a Waydroid vendor `.zip`). Add the manifest fields in the dialog or import a manifest file, and Zeal packs a `.vrom` box. A raw **Import system.img** path imports a single system image. No adapted Waydroid-only box is needed.
+- **Vendor pairing rules checked before packing and before start.** A GSI box needs a matching Waydroid MAINLINE vendor image, not an OEM vendor image. Both the system image and the vendor image must be **arm64 only**. The vendor must be a **Waydroid MAINLINE** style vendor. The GSI API level must equal the vendor API level, or be **one level newer** with the same major version, and the **manifest API level must match the system image**. A refused pair leaves no box behind; a box without a valid pairing record is refused at start. See [docs/gsi-box.md](docs/gsi-box.md).
+- **Download manager.** A built-in downloader fetches the official Waydroid arm64 system and vendor zips for the one-tap LineageOS 20 entry and for ROMs in the catalog. Downloads run one at a time in a queue, with pause, resume, retry, space checks and saved state. See the queue in **Settings → Downloads** and [docs/download-manager.md](docs/download-manager.md).
+- **Per-instance controls.** Each instance has its own RAM, storage size, frame rate, resolution, system properties, extra system image replacement and diagnostics log. Instances can be started, stopped and restarted, and the home list shows state (Running / Stopped / Starting / Failed), box name, RAM and disk with a clear Start or Open action.
+- **Material 3 Expressive UI.** The app uses Material 3 Expressive from `material3` 1.5.0 with expressive type, colour roles, shapes and motion. It has light and dark themes and uses dynamic wallpaper colour when Android provides it. Home, instance detail, GSI import dialogs, Downloads, Settings, Limits and logs are restyled.
+- **Side control bar.** While a guest runs, a small tab sits on the left or right screen edge. Drag it up or down, tap it to spring open a panel with Power, Volume up, Volume down, Back, Home, Recents, Zeal settings and an Edge button to move it to the other side. The bar slides out and fades in with a real spring (`Animatable` with spring damping). It does not block guest taps when collapsed. Tab side, tab position and open state are saved across restarts. See [docs/controls.md](docs/controls.md).
 
-`.github/workflows/gsi-factory.yml` runs daily (or on manual dispatch) to
-research the latest ROMs from the configured SourceForge RSS feeds, download
-each box's `system.img`, pair it with the latest official Waydroid vendor
-image, build the `.vrom`, split it into <2 GB parts, and publish a
-`factory-<box>-<run>` GitHub Release with `manifest.json` (sizes + SHA-256).
-Run one box or all boxes via **Actions → GSI Factory → Run workflow**.
+The root mode engine and the GSI bridge overlay from the earlier work are still in the tree. Pairing, download queue and concurrency logic are unchanged by the UI work.
 
-## Try UI catalog
+## Install and use Zeal
 
-The **Try UI** tab lists popular skins to try and honest quick ways to run
-them:
+Zeal is published as **debug builds** on the [Releases](https://github.com/skoped/Zeal/releases) page. Download the latest `Zeal-debug-arm64.apk` from the newest `build-N` release and install it. This is a debug build for testing, not a polished store build. It is arm64 only and needs Android 8.0 or newer (the engine has only been tested on newer Android, and is written for the OnePlus 15). Free RAM and storage are needed: the guest is a whole Android, and each instance uses about twice the ROM size on disk.
 
-- **LineageOS 20 (Official Waydroid arm64)** — one tap: downloads the official
-  Waydroid OTA system + vendor zips, verifies SHA-256, packs a `.vrom` and
-  imports it.
-- **ColorOS 17 (PLG110 GSI port)** — `boxes/coloros17.box.json`; ported
-  ColorOS 17 system paired with Waydroid vendor (experimental, device testing).
-- **One UI 8, HyperOS 3, OriginOS 6, OxygenOS 11, Pixel Material 3, Nothing OS** —
-  marked as needing an adapted container-ready `.vrom`; import one from storage
-  or build a box below.
+1. **Install the APK.** Open `Zeal-debug-arm64.apk` on the phone and allow install from that app when Android asks.
+2. **Get a guest image.**
+   - **Use the built-in downloader:** open **Try UI**, choose **LineageOS 20** and tap **Download & Install**. Zeal downloads the official Waydroid arm64 system and vendor images, verifies them, packs a ready `.vrom` and imports it. Other catalog entries link to **ROMs** or need an imported box. The download queue is in **Settings → Downloads**.
+   - **Or import your own GSI box:** get a plain arm64 GSI `system.img` (for example an AOSP or LineageOS GSI) and a Waydroid MAINLINE arm64 `vendor.img` (or vendor `.zip`). On **ROMs**, tap **GSI box**. Pick the system image and the vendor image. Fill in the name, Android version, API level, ABI `arm64-v8a` and optional description, or import a manifest file. Tap **Import**. Zeal checks the pairing rules before it writes the box.
+3. **Pair the vendor image.** Pairing happens in the **GSI box** dialog (step 2). The vendor must be a Waydroid MAINLINE arm64 image and must follow the API and manifest rules above. The one-tap LineageOS 20 download pairs its vendor automatically. A box without a vendor pairing record cannot start.
+4. **Start an instance.** From the home screen, create an instance from the imported ROM (or use **New Instance**) and set RAM, storage, frame rate and resolution. Tap **Start** on the instance row, then **Open** when it is running. The first boot extracts the images and compiles the apps, so it takes minutes; later boots are faster. Once the guest is visible, tap the edge tab to open the floating control bar.
 
-`boxes/` holds box definitions and `rom/build_box.py <box.json> <images-dir>
-<out.vrom>` packages a system/vendor image pair. A ready LineageOS box is
-published alongside the APK release process for device testing. Stock OEM
-packages are device-bound super images and are not directly bootable in-app;
-no unofficial ROM binaries are bundled.
+## Known limits
 
-Original engine and architecture: [Wayondroid](https://github.com/yoro1836/wayondroid)
-(the guest's `init`, `zygote`, `system_server`, SurfaceFlinger and apps run as
-app processes on the **tawcroot** userspace container runtime and **binderd**).
+These limits are listed in [LIMITS.md](LIMITS.md) and in the in-app **Settings → Limits** page:
 
-> **Status: alpha.** Developed and tested on a Galaxy S24 (Exynos 2400,
-> Android 17, arm64-only, SELinux enforcing). Other phones are untested.
-> Expect rough edges; see [Known limitations](#known-limitations).
+- **No `netd` networking.** The guest network daemon does not work as-is without root. A guest may have no network or only partial network. A ROM-side patch may be needed for reliable networking.
+- **No FUSE.** Shared storage between the guest and the phone is limited. The guest cannot see host folders like a normal Android device.
+- **No 32-bit apps.** The guest is arm64 only. An app must have an arm64 build to install or run in the guest.
+- **No snapshots or app icons.** Snapshots are not supported yet, so every start is a cold boot. App icons are not supported yet and may be blank.
+- **GPU support is experimental.** It needs a Vulkan driver that can draw the whole display, and CPU rendering is not available as a fallback. A failure can show a black or frozen display, or the GPU host process can stop the guest.
+- **One guest at a time in practice.** The engine runs one guest at a time. A second start waits in a queue until the first guest stops. See [docs/instance-concurrency.md](docs/instance-concurrency.md).
+- **16 KB page kernels break 4 KB guests.** The guest page size must match the phone kernel page size. The OnePlus 15 has a 4 KB kernel.
+- **Two guests at once have never been tested on a phone.** The queue exists, but running two guests together is untested ground.
+- **No GSI boot has been verified on a real phone yet.** A stock GSI may fail to boot or stop at any stage. Zeal tries to log the failed stage. Treat any GSI boot as an experiment.
 
-## What works
+Android can also kill guest child processes with its phantom process killer. See [LIMITS.md](LIMITS.md) for the `adb` command that turns that monitor off.
 
-| Area | State |
-|---|---|
-| Boot | Waydroid LineageOS 20 `waydroid_arm64_only` images, VANILLA and GAPPS, boot to a usable home screen without root |
-| Display | Guest frames go straight to the screen. With GPU acceleration on, frames stay on the phone's GPU (zero-copy, Android 10+); otherwise the guest renders in software |
-| GPU | Experimental: the guest's Vulkan/GLES runs on the phone's GPU through gfxstream |
-| Input | Multi-touch, keys, text input. The phone's volume keys control the guest while its screen is open |
-| Audio | Guest playback through the phone's speakers (a PulseAudio server for Waydroid's audio HAL, played with AAudio) |
-| Network | The guest is online through the phone's connection |
-| Storage | Shared storage (`/sdcard`) is mounted: the Files app, file and photo pickers work |
-| Google apps | GAPPS images run Google Play services |
-| Memory | The guest kills its cached apps when it goes over the instance's RAM setting or the phone runs low |
-| Per instance | RAM, storage size, frame rate (up to the phone's refresh rate) and resolution |
-| App | Material You UI, multiple instances, home-screen shortcuts to guest apps |
+## Credits
 
-## Requirements
+Zeal builds on the work of these projects and developers:
 
-- A 64-bit phone (`arm64-v8a`). tawcroot also builds for `x86_64`; the
-  32-bit ABIs only get the root engine.
-- The app installs on Android 8.0 and newer, but the engine has only been
-  tested on Android 17. Zero-copy display needs Android 10, matching the
-  phone's refresh rate to the guest needs Android 11.
-- Plenty of free RAM: the guest is a whole Android, GAPPS more so.
-- Storage: about twice the ROM's size per instance (images plus the extracted
-  rootfs), plus what the guest writes.
-
-## Getting a ROM
-
-Wayondroid boots `.vrom` files: a zip holding a `manifest.json`, `system.img`
-and `vendor.img`. Build one from Waydroid's official images:
-
-1. Download a system image and the vendor image from Waydroid's OTA server.
-   Use the **`waydroid_arm64_only`** builds (the guest runs 64-bit only):
-   - system: `https://ota.waydro.id/system/lineage/waydroid_arm64_only/VANILLA.json`
-     or `.../GAPPS.json` for Google apps
-   - vendor: `https://ota.waydro.id/vendor/waydroid_arm64_only/MAINLINE.json`
-     (one vendor image serves both)
-
-   Each JSON lists the file's URL and sha256.
-2. Unzip both into one folder, so it holds `system.img` and `vendor.img`.
-3. Pack them:
-
-   ```sh
-   python3 rom/package_vrom.py --kind waydroid IMAGES_DIR waydroid-lineage20.vrom \
-       --name "Waydroid LineageOS 20" --android-version 13 --api-level 33
-   ```
-4. In the app, import the `.vrom` on the **ROMs** tab, then create an instance from it.
-
-The first boot extracts the images and compiles every app, so it takes a few
-minutes; later boots are much faster.
-
-## Building
-
-```sh
-./gradlew :app:assembleDebug
-```
-
-Needs the Android SDK and NDK. Gradle builds tawcroot and binderd
-(`tawcroot/build.sh`) and the native code. The GPU pieces (gfxstream host
-renderer, the guest's gfxstream Vulkan driver, `vine_kumquat`) are prebuilt by
-`scripts/gpu/build-gpu.sh` into `app/src/main/jniLibs/`.
-
-Host tests: `tawcroot/test.sh --host` for the runtime and the scripts in
-`app/src/main/cpp/tests/native/` (`run_rootless_tests.sh`,
-`run_wayland_tests.sh`, `run_display_tests.sh`, `run_pulse_tests.sh`) for the
-engine. App unit tests: `./gradlew :app:testDebugUnitTest`.
-
-## How it works
-
-```
-Wayondroid app (one app uid, no root)
-├─ UI, instance manager, display (SurfaceView / SurfaceControl)
-└─ libvine_helper.so --rootless
-     ├─ binderd       binder, hwbinder and vndbinder in userspace
-     ├─ vine_wl       Wayland server for Waydroid's hwcomposer → shared vinefb
-     ├─ vine_pulse    PulseAudio server → AAudio
-     ├─ vine_kumquat  gfxstream host renderer (GPU acceleration on)
-     └─ tawcroot --init -r <rootfs> -- /system/bin/init
-          └─ the guest: servicemanager, SurfaceFlinger, zygote64,
-             system_server, apps
-```
-
-- **tawcroot** traps the guest's syscalls with seccomp and emulates what an app
-  may not do: root identities and file ownership, mounts and mount namespaces,
-  `/proc` and `/sys`, devices, network interfaces.
-- **binderd** implements the binder driver over Unix sockets.
-- Inside the guest, small stand-ins replace what needs kernel features apps
-  don't get: `vine_lmkd` (memory killer), a vold shim (shared storage
-  without FUSE) and a gralloc shim.
-
-Details: [docs/rootless.md](docs/rootless.md) (design),
-[docs/rootless-boot.md](docs/rootless-boot.md) (what the boot needs, and why),
-[docs/tawcroot/](docs/tawcroot/) (the runtime),
-[docs/architecture-horizon.md](docs/architecture-horizon.md) (where the architecture goes next).
-
-## Known limitations
-
-- 32-bit guest apps don't run (the guest is 64-bit only).
-- GPU acceleration is experimental; turn it off if apps misdraw or crash.
-- Files apps write directly into shared storage show up in the gallery and
-  media lists only after the next media scan (the Files app sees them at once).
-- Snapshots and app icons are not available for these instances yet.
-- Now and then a boot stalls; stopping and starting the instance again helps.
-- Every guest app is a process of Wayondroid, so the phone's memory is shared:
-  close other heavy apps for a smoother guest.
-
-The older root engine (real namespaces and loop mounts, for rooted phones) and
-its guest kit in [`rom/`](rom/README.md) are still in the tree but have not
-booted a ROM yet.
+- **anYemu by lwar780** ([lwar780/anYemu](https://github.com/lwar780/anYemu)): the GPL-3.0 fork this repository started from.
+- **Wayondroid by yoro1836** ([yoro1836/wayondroid](https://github.com/yoro1836/wayondroid)): the original engine and architecture. The guest `init`, `zygote`, `system_server`, SurfaceFlinger and apps run as app processes on the userspace runtime, and the tree carries the `binderd`, `vine_wl`, `vine_pulse`, `vine_kumquat`, `vine_lmkd` and `vine_*` host/guest helpers.
+- **tawcroot by Sophie Winter (TAWC)** ([yoro1836/tawc](https://github.com/yoro1836/tawc), MIT): the system-call and chroot runtime imported as `tawcroot/`. The MIT notice is kept in [tawcroot/LICENSE.MIT](tawcroot/LICENSE.MIT). **binderd** is the userspace binder driver in `tawcroot/`.
+- **Waydroid** ([waydroid/waydroid](https://github.com/waydroid/waydroid)): the container-ready Android images, MAINLINE vendor image and Waydroid `hwcomposer`/init setup this builds on.
+- **LineageOS** ([lineageos.org](https://lineageos.org/)): the LineageOS 20 GSI used for the one-tap image and test boxes.
+- **Android Open Source Project (AOSP), Google** ([source.android.com](https://source.android.com/)): the Android platform and AOSP GSI source base.
+- **gfxstream, Google/AOSP** ([google/gfxstream](https://github.com/google/gfxstream)): the graphics streaming stack for GPU acceleration.
+- **Mesa, Mesa3D project** ([mesa3d.org](https://www.mesa3d.org/)): the guest Vulkan driver patches used with gfxstream.
+- **rutabaga_gfx and kumquat, magma-gpu** ([magma-gpu/rutabaga_gfx](https://github.com/magma-gpu/rutabaga_gfx)): the GPU server library behind `vine_kumquat`.
+- **QEMU (`qemu-arm`, user-mode), QEMU project** ([qemu.org](https://www.qemu.org/)): 32-bit app emulation in the root-engine bridge. QEMU is GPL-2.0-or-later.
+- **Shizuku by RikkaApps** ([rikkaapps/Shizuku](https://github.com/RikkaApps/Shizuku)): optional non-root privileged helper used for root-engine support.
+- **Kotlin, Kotlin Coroutines and Kotlin Serialization, JetBrains** ([JetBrains/kotlin](https://github.com/JetBrains/kotlin), [Kotlin/kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines), [Kotlin/kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization)): the app language and async/serialization libraries.
+- **Jetpack Compose, Material 3, AndroidX Core/Lifecycle/Activity/Navigation/Room/DataStore, Google and Android Open Source Project** ([androidx/androidx](https://github.com/androidx/androidx)): the app UI and platform libraries.
+- **Dagger/Hilt, Google** ([google/dagger](https://github.com/google/dagger)): dependency injection.
+- **OkHttp, Square** ([square/okhttp](https://github.com/square/okhttp)): HTTP downloads.
+- **Coil, coil-kt** ([coil-kt/coil](https://github.com/coil-kt/coil)): image loading.
+- **Development and test tools:** JUnit, MockK, Truth, Espresso, kotlinx-coroutines-test and ktlint. **cleat by Sophie Winter** ([sphi/cleat](https://codeberg.org/sphi/cleat)) is used by the tawcroot host tests.
+- **Earlier Android-in-a-container work:** Anbox and redroid informed the approach; they are not bundled in Zeal.
 
 ## License
+
+Zeal is licensed under the GNU General Public License v3.0, see [LICENSE](LICENSE).
 
 Wayondroid is licensed under the GNU General Public License v3.0, see
 [LICENSE](LICENSE). tawcroot comes from TAWC (MIT).
 
-| Component | License | Use |
-|---|---|---|
-| [Waydroid](https://github.com/waydroid/waydroid) / [LineageOS](https://lineageos.org/) images | Apache-2.0 and others | Guest ROM |
-| [gfxstream](https://android.googlesource.com/platform/hardware/google/gfxstream/), [Mesa](https://www.mesa3d.org/) | Apache-2.0, MIT | GPU acceleration |
-| [QEMU](https://www.qemu.org/) | GPL-2.0-or-later | 32-bit emulation (root engine) |
-| [Jetpack Compose](https://developer.android.com/jetpack/compose), [Hilt](https://dagger.dev/hilt/), [Room](https://developer.android.com/training/data-storage/room) | Apache-2.0 | App |
-
-## Credits
-
-- **[Waydroid](https://github.com/waydroid/waydroid)**: the container-ready
-  Android images and hwcomposer this builds on
-- **TAWC** (Tess's Android Wayland Compositor): where tawcroot started
-- **[Anbox](https://github.com/anbox/anbox)** and
-  **[redroid](https://github.com/remote-android/redroid-doc)**: earlier
-  Android-in-a-container work
-- **gfxstream / rutabaga** (AOSP, crosvm): the GPU stack
+The tawcroot MIT notice is kept in [tawcroot/LICENSE.MIT](tawcroot/LICENSE.MIT) (Copyright (c) 2026 Sophie Winter). Other third-party components keep their own licenses; the in-app **Licenses** screen lists the shipped libraries and their license texts.
