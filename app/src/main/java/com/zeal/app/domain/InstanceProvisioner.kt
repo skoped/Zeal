@@ -12,7 +12,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.decodeFromJsonElement
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -53,7 +53,7 @@ data class VromManifest(
                 systemSource = root["systemSource"]?.jsonPrimitive?.contentOrNull,
                 vendorSource = root["vendorSource"]?.jsonPrimitive?.contentOrNull,
                 apiLevel = root["apiLevel"]?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
-                pairing = root["pairing"]?.let { runCatching { PAIRING_JSON.decodeFromJsonElement<PairingRecord>(it) }.getOrNull() },
+                pairing = root["pairing"]?.let { runCatching { PAIRING_JSON.decodeFromString<PairingRecord>(it.toString()) }.getOrNull() },
             )
         }.getOrDefault(VromManifest(emptyList(), emptyMap()))
     }
