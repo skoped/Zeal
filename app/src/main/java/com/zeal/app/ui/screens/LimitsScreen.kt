@@ -78,6 +78,10 @@ fun LimitsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 body = stringResource(R.string.limits_pairing_body),
             )
             LimitSection(
+                title = stringResource(R.string.limits_concurrency_title),
+                body = stringResource(R.string.limits_concurrency_body),
+            )
+            LimitSection(
                 title = stringResource(R.string.limits_untested_title),
                 body = stringResource(R.string.limits_untested_body),
             )

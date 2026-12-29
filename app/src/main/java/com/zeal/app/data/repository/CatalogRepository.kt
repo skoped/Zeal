@@ -4,6 +4,7 @@ import android.content.Context
 import com.zeal.app.data.models.ROMImage
 import com.zeal.app.domain.CatalogArchive
 import com.zeal.app.domain.DownloadMirrors
+import com.zeal.app.domain.DownloadJobState
 import com.zeal.app.domain.DownloadProgress
 import com.zeal.app.domain.DownloadState
 import com.zeal.app.domain.OtaImage
@@ -15,6 +16,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -32,6 +34,7 @@ class CatalogRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val romRepo: ROMRepository,
     private val httpClient: OkHttpClient,
+    private val downloadManager: DownloadManager,
 ) {
     suspend fun quickRunLineage(onProgress: (CatalogUpdate) -> Unit): Result<ROMImage> = withContext(Dispatchers.IO) {
         runCatching {
@@ -56,43 +59,59 @@ class CatalogRepository @Inject constructor(
                     error("Not enough free storage (need about ${needed / MB} MB, have ${free / MB} MB)")
                 }
 
-                val downloader = ResumableDownloader(httpClient)
-                var systemDone = 0L
-                var vendorDone = 0L
-                fun report(label: String, progress: DownloadProgress) {
-                    if (label == LABEL_SYSTEM) systemDone = progress.bytesDone else vendorDone = progress.bytesDone
-                    val fraction = if (totalBoth != null) downloadFraction(systemDone, vendorDone, totalBoth) else null
-                    val mb = "${progress.bytesDone / MB} / ${progress.totalBytes / MB} MB"
-                    val message = when (progress.state) {
-                        DownloadState.DOWNLOADING -> "Downloading LineageOS 20 $label: $mb"
-                        DownloadState.RETRYING ->
-                            "Retrying LineageOS 20 $label (${progress.retry} of ${progress.maxRetries}) after ${progress.note}. $mb kept."
-                    }
-                    onProgress(CatalogUpdate(message, fraction, retrying = progress.state == DownloadState.RETRYING))
-                }
-
+                val systemId = downloadManager.enqueue(
+                    id = "catalog-system",
+                    title = "LineageOS 20 system image",
+                    kind = "system image",
+                    urls = DownloadMirrors.candidates(systemImg.url),
+                    dest = systemZip,
+                    sha256 = systemImg.sha256,
+                    expectedSize = systemImg.sizeBytes,
+                )
+                val vendorId = downloadManager.enqueue(
+                    id = "catalog-vendor",
+                    title = "LineageOS 20 vendor image",
+                    kind = "vendor image",
+                    urls = DownloadMirrors.candidates(vendorImg.url),
+                    dest = vendorZip,
+                    sha256 = vendorImg.sha256,
+                    expectedSize = vendorImg.sizeBytes,
+                )
                 onProgress(
                     CatalogUpdate(
                         "Downloading LineageOS 20 $LABEL_SYSTEM: 0 / ${systemImg.sizeBytes / MB} MB",
                         if (totalBoth != null) 0f else null,
                     ),
                 )
-                downloader.download(
-                    label = LABEL_SYSTEM,
-                    urls = DownloadMirrors.candidates(systemImg.url),
-                    dest = systemZip,
-                    sha256 = systemImg.sha256,
-                    expectedSize = systemImg.sizeBytes,
-                    onProgress = { progress -> report(LABEL_SYSTEM, progress) },
-                )
-                downloader.download(
-                    label = LABEL_VENDOR,
-                    urls = DownloadMirrors.candidates(vendorImg.url),
-                    dest = vendorZip,
-                    sha256 = vendorImg.sha256,
-                    expectedSize = vendorImg.sizeBytes,
-                    onProgress = { progress -> report(LABEL_VENDOR, progress) },
-                )
+                kotlinx.coroutines.coroutineScope {
+                    val watcher = launch {
+                        downloadManager.items.collect { list ->
+                            val sys = list.find { it.id == systemId } ?: return@collect
+                            val ven = list.find { it.id == vendorId } ?: return@collect
+                            val fraction = if (totalBoth != null) downloadFraction(sys.bytesDone, ven.bytesDone, totalBoth) else null
+                            val active = listOf(sys, ven).firstOrNull { it.state == DownloadJobState.DOWNLOADING }
+                                ?: listOf(sys, ven).firstOrNull { it.state == DownloadJobState.FAILED }
+                                ?: listOf(sys, ven).firstOrNull { it.state == DownloadJobState.PAUSED }
+                                ?: listOf(sys, ven).firstOrNull { it.state == DownloadJobState.QUEUED }
+                                ?: sys
+                            val label = if (active.id == systemId) LABEL_SYSTEM else LABEL_VENDOR
+                            val mb = "${active.bytesDone / MB} / ${active.totalBytes / MB} MB"
+                            val message = when (active.state) {
+                                DownloadJobState.DOWNLOADING -> "Downloading LineageOS 20 $label: $mb"
+                                DownloadJobState.QUEUED -> "Waiting to download LineageOS 20 $label"
+                                DownloadJobState.PAUSED -> "Paused LineageOS 20 $label. Resume it in Settings → Downloads. $mb kept."
+                                DownloadJobState.FAILED -> "Download failed: ${active.error}"
+                                DownloadJobState.DONE -> "Downloaded LineageOS 20 $label"
+                            }
+                            onProgress(CatalogUpdate(message, fraction, retrying = active.state == DownloadJobState.FAILED))
+                        }
+                    }
+                    val sysResult = downloadManager.await(systemId)
+                    val venResult = downloadManager.await(vendorId)
+                    watcher.cancel()
+                    sysResult.getOrThrow()
+                    venResult.getOrThrow()
+                }
 
                 onProgress(CatalogUpdate("Extracting system and vendor images…", if (totalBoth != null) 0.92f else null))
                 val images = CatalogArchive.unpack(systemZip, vendorZip, workDir)

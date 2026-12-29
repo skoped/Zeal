@@ -70,6 +70,13 @@ class VineVMManager @Inject constructor(
     private val snapshotEventFlow = MutableSharedFlow<SnapshotEvent>(extraBufferCapacity = 16)
     private var idleJob: Job? = null
     private var serviceCount = 0
+    private val startQueue = StartQueue()
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice.asStateFlow()
+
+    fun clearNotice() {
+        _notice.value = null
+    }
 
     val hostAbis: List<String> = Build.SUPPORTED_ABIS.toList()
     val hostSupports32bit: Boolean by lazy { VineRuntime.isLoaded && VineRuntime.hostSupportsAArch32() }
@@ -124,13 +131,50 @@ class VineVMManager @Inject constructor(
         scope.launch { start(instance) }
     }
 
+    // Stops this instance only, then starts it again. Other instances are not touched.
+    fun restartInstance(instance: VMInstance) {
+        scope.launch {
+            if (isActive(instance.id)) halt(instance.id, force = false)
+            start(instance)
+        }
+    }
+
     private suspend fun start(instance: VMInstance) = startLocks.getOrPut(instance.id) { Mutex() }.withLock {
         if (isActive(instance.id)) return@withLock
+        // One guest at a time: tell the user in one sentence and queue the second start.
+        val activeBefore = synchronized(startQueue) { startQueue.active() }
+        val activeName = activeBefore?.let { instanceRepo.getById(it)?.name }
+        val decision = synchronized(startQueue) { startQueue.request(instance.id, activeName) }
+        when (decision) {
+            StartDecision.AlreadyRunning, StartDecision.AlreadyQueued -> return@withLock
+            is StartDecision.Queued -> {
+                errorFlows[instance.id]?.value = null
+                // The queued guest is not starting: keep it Stopped in the list and in the database.
+                flowFor(instance.id).value = VMStatus.STOPPED
+                persistQueue.trySend(instance.id to VMStatus.STOPPED)
+                _notice.value = StartQueue.queuedNotice(instance.name, decision.waitingForName)
+                return@withLock
+            }
+            StartDecision.Start -> Unit
+        }
         errorFlows[instance.id]?.value = null
         setStatus(instance.id, VMStatus.BOOTING)
 
         if (isRootless(instance.id) && hostAbis.none { it == "arm64-v8a" || it == "x86_64" }) {
             return@withLock fail(instance.id, "The rootless engine needs a 64-bit phone")
+        }
+        // Free RAM and free disk are checked before the engine starts, so it is not killed later.
+        val freeRamMb = readFreeRamMb()
+        if (freeRamMb != null) {
+            ResourceChecks.memoryRefusal(freeRamMb, instance.ramMb)?.let { refusal ->
+                return@withLock fail(instance.id, refusal)
+            }
+        }
+        val freeDisk = provisioner.freeBytes()
+        if (freeDisk > 0) {
+            ResourceChecks.startDiskRefusal(freeDisk, instance.storageMb)?.let { refusal ->
+                return@withLock fail(instance.id, refusal)
+            }
         }
         val engine = helperFor(instance.id)
         val up = engine.connect()
@@ -207,6 +251,32 @@ class VineVMManager @Inject constructor(
         if (engine.isReady) engine.request(if (force) "kill" else "stop", instanceId, timeoutMs = 30_000)
         setStatus(instanceId, VMStatus.STOPPED)
         reclaimRootfs(instanceId)
+        releaseSlot(instanceId)
+    }
+
+    // Frees the single-guest slot and starts the next queued instance, if any.
+    private fun releaseSlot(instanceId: String) {
+        val next = synchronized(startQueue) { startQueue.release(instanceId) } ?: return
+        scope.launch { startNextWaiting(next) }
+    }
+
+    private suspend fun startNextWaiting(first: String?) {
+        var id = first
+        while (id != null) {
+            val next = instanceRepo.getById(id)
+            if (next != null) {
+                _notice.value = "${next.name} is starting now."
+                start(next)
+                return
+            }
+            id = synchronized(startQueue) { startQueue.takeNextWaiting() }
+        }
+    }
+
+    private fun readFreeRamMb(): Long? {
+        val text = runCatching { File("/proc/meminfo").readText() }.getOrNull() ?: return null
+        val kb = ResourceChecks.parseMemAvailableKb(text) ?: return null
+        return kb / 1024L
     }
 
     // The extracted rootfs (5-7 GB) is deterministic output of prep: system.img + patch pack.
@@ -389,6 +459,7 @@ class VineVMManager @Inject constructor(
                     VMStatus.STOPPED, VMStatus.ERROR -> {
                         pendingLaunch.remove(id)
                         scope.launch { reclaimRootfs(id) }
+                        releaseSlot(id)
                     }
                     else -> Unit
                 }
@@ -410,6 +481,7 @@ class VineVMManager @Inject constructor(
                     if (flow.value in ACTIVE && isRootless(id) == rootless) {
                         errorFlows.getOrPut(id) { MutableStateFlow(null) }.value = reason
                         setStatus(id, VMStatus.ERROR)
+                        releaseSlot(id)
                     }
                 }
             }
@@ -431,6 +503,7 @@ class VineVMManager @Inject constructor(
     private fun fail(instanceId: String, reason: String) {
         errorFlows.getOrPut(instanceId) { MutableStateFlow(null) }.value = reason
         setStatus(instanceId, VMStatus.ERROR)
+        releaseSlot(instanceId)
     }
 
     private fun setStatus(instanceId: String, status: VMStatus) {

@@ -33,6 +33,9 @@
     <string name="limits_pairing_title">Vendor pairing</string>
     <string name="limits_pairing_body">A GSI box needs a matching Waydroid MAINLINE vendor image, not an OEM vendor image. The rules are:\n• arm64 only, on both the GSI system image and the vendor image;\n• the vendor must be a Waydroid MAINLINE-style vendor;\n• the API levels must be equal, or the GSI may be one level newer with the same major version.\n\nZeal checks these rules before packing the box and before any boot attempt. A failed check names the rule or the property that failed. See docs/gsi-bridge.md for what the system-side bridge overlay adds and what it does not bridge.</string>
 
+    <string name="limits_concurrency_title">One guest at a time</string>
+    <string name="limits_concurrency_body">The engine runs one guest at a time. A second start is queued and waits until the first guest stops. Zeal tells you this in one sentence and does not pretend both are running.</string>
+
     <string name="limits_untested_title">Untested ground</string>
     <string name="limits_untested_body">No GSI boot has been verified on a real phone yet. A stock GSI may fail to boot or stop at any stage. Zeal tries to log the failed stage so you can report it. Treat any GSI boot as an experiment.</string>
 </resources>

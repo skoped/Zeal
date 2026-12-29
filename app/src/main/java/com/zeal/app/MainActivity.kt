@@ -54,6 +54,7 @@ import com.zeal.app.ui.screens.InstanceDetailScreen
 import com.zeal.app.ui.screens.LicenseDetailScreen
 import com.zeal.app.ui.screens.LicensesScreen
 import com.zeal.app.ui.screens.LimitsScreen
+import com.zeal.app.ui.screens.DownloadsScreen
 import com.zeal.app.ui.screens.MonitorScreen
 import com.zeal.app.ui.screens.ROMDetailScreen
 import com.zeal.app.ui.screens.ROMsScreen
@@ -176,6 +177,9 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
                         navController.navigate(Screen.VMDisplay.createRoute(instance.id))
                     },
                     onStopInstance = vm::stopInstance,
+                    onRestartInstance = vm::restartInstance,
+                    notice = uiState.notice,
+                    onNoticeShown = vm::clearNotice,
                     onInstanceDetail = { navController.navigate(Screen.InstanceDetail.createRoute(it.id)) },
                     onDeleteInstance = vm::deleteInstance,
                     onCreateInstance = { navController.navigate(Screen.ROMs.route) },
@@ -255,10 +259,27 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
                     onAboutClick = { navController.navigate(Screen.About.route) },
                     onLimitsClick = { navController.navigate(Screen.Limits.route) },
                     onOpenShortcuts = { navController.navigate(Screen.AppShortcuts.route) },
+                    onOpenDownloads = { navController.navigate(Screen.Downloads.route) },
                     shizukuStatus = shizukuStatus,
                     onRequestShizukuPermission = shizukuVm::requestPermission,
                     probeState = probeState,
                     onRunProbe = shizukuVm::runProbe,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            composable(Screen.Downloads.route) {
+                val dlVm: DownloadsViewModel = hiltViewModel()
+                val items by dlVm.items.collectAsStateWithLifecycle()
+                val freeBytes by dlVm.freeBytes.collectAsStateWithLifecycle()
+                DownloadsScreen(
+                    items = items,
+                    freeBytes = freeBytes,
+                    onBack = { navController.popBackStack() },
+                    onPause = dlVm::pause,
+                    onResume = dlVm::resume,
+                    onRetry = dlVm::retry,
+                    onRemove = dlVm::remove,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

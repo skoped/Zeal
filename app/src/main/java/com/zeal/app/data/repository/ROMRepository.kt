@@ -26,6 +26,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,7 +42,7 @@ data class PickedFile(val uri: Uri, val name: String, val size: Long?)
 data class RawImportResult(val rom: ROMImage, val message: String)
 
 @Singleton
-class ROMRepository @Inject constructor(@ApplicationContext private val context: Context, private val httpClient: OkHttpClient) {
+class ROMRepository @Inject constructor(@ApplicationContext private val context: Context, private val httpClient: OkHttpClient, private val downloadManager: DownloadManager) {
     private val romsDir = File(context.filesDir, "roms").also { it.mkdirs() }
     private val localRomsFile = File(romsDir, "local_roms.json")
     private val rawRoms = RawRomStore(romsDir, File(context.filesDir, "instances")) { StatFs(romsDir.path).availableBytes }
@@ -84,63 +85,41 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
         }
     }
 
+    // Every ROM download goes through the DownloadManager, which reuses ResumableDownloader.
     suspend fun download(rom: ROMImage, onProgress: (DownloadProgress) -> Unit): Result<File> = withContext(Dispatchers.IO) {
         val dest = File(romsDir, "${rom.id}.vrom")
-        val part = File(romsDir, "${rom.id}.vrom.part")
-        runCatching {
-            val free = StatFs(romsDir.path).availableBytes
-            if (rom.sizeBytes > 0 && free < rom.sizeBytes + MIN_FREE_BYTES) {
-                error("Not enough free storage. This ROM needs ${rom.sizeBytes / MB} MB and ${free / MB} MB are free.")
-            }
-            updateProgress(rom.id, 0L, rom.sizeBytes, ROMDownloadState.DOWNLOADING)
-
-            val digest = MessageDigest.getInstance("SHA-256")
-            val request = Request.Builder().url(rom.downloadUrl).build()
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) error("HTTP ${response.code}")
-                val body = response.body
-                val totalBytes = body.contentLength().takeIf { it > 0 } ?: rom.sizeBytes
-
-                part.outputStream().buffered(BUFFER_SIZE).use { out ->
-                    body.byteStream().buffered(BUFFER_SIZE).use { input ->
-                        var downloaded = 0L
-                        var lastReportMs = 0L
-                        val buf = ByteArray(BUFFER_SIZE)
-                        var read: Int
-                        while (input.read(buf).also { read = it } != -1) {
-                            out.write(buf, 0, read)
-                            digest.update(buf, 0, read)
-                            downloaded += read
-                            val now = System.currentTimeMillis()
-                            if (now - lastReportMs >= PROGRESS_INTERVAL_MS) {
-                                lastReportMs = now
-                                updateProgress(rom.id, downloaded, totalBytes, ROMDownloadState.DOWNLOADING)
-                                onProgress(DownloadProgress(rom.id, downloaded, totalBytes, ROMDownloadState.DOWNLOADING))
-                            }
-                        }
-                    }
+        val itemId = "rom-${rom.id}"
+        val id = downloadManager.enqueue(
+            id = itemId,
+            title = rom.displayName,
+            kind = "ROM",
+            urls = com.zeal.app.domain.DownloadMirrors.candidates(rom.downloadUrl),
+            dest = dest,
+            sha256 = rom.sha256,
+            expectedSize = rom.sizeBytes,
+        )
+        val watcher = launch {
+            downloadManager.items.collect { list ->
+                val item = list.find { it.id == id } ?: return@collect
+                val state = when (item.state) {
+                    com.zeal.app.domain.DownloadJobState.DONE -> ROMDownloadState.READY
+                    com.zeal.app.domain.DownloadJobState.FAILED -> ROMDownloadState.NOT_DOWNLOADED
+                    else -> ROMDownloadState.DOWNLOADING
                 }
-            }
-
-            updateProgress(rom.id, rom.sizeBytes, rom.sizeBytes, ROMDownloadState.VERIFYING)
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            if (!actual.equals(rom.sha256, ignoreCase = true)) {
-                part.delete()
-                updateProgress(rom.id, 0L, rom.sizeBytes, ROMDownloadState.CORRUPTED)
-                error("SHA-256 verification failed for ${rom.id}")
-            }
-            dest.delete()
-            if (!part.renameTo(dest)) error("Could not save the downloaded ROM")
-
-            updateProgress(rom.id, rom.sizeBytes, rom.sizeBytes, ROMDownloadState.READY)
-            refreshROM(rom.id, dest)
-            dest
-        }.onFailure {
-            part.delete()
-            if (_downloadProgress.value[rom.id]?.state != ROMDownloadState.CORRUPTED) {
-                updateProgress(rom.id, 0L, rom.sizeBytes, ROMDownloadState.NOT_DOWNLOADED)
+                val total = if (item.totalBytes > 0) item.totalBytes else rom.sizeBytes
+                updateProgress(rom.id, item.bytesDone, total, state)
+                onProgress(DownloadProgress(rom.id, item.bytesDone, total, state))
             }
         }
+        val result = downloadManager.await(id)
+        watcher.cancel()
+        result.onSuccess {
+            updateProgress(rom.id, rom.sizeBytes, rom.sizeBytes, ROMDownloadState.READY)
+            refreshROM(rom.id, dest)
+        }.onFailure { e ->
+            updateProgress(rom.id, 0L, rom.sizeBytes, ROMDownloadState.NOT_DOWNLOADED)
+        }
+        result
     }
 
     // Null once deleted, otherwise the reason it wasn't: instances of a raw ROM link to its files, so those have to go first

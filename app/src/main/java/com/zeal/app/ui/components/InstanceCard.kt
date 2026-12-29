@@ -33,6 +33,7 @@ fun InstanceCard(
     onLaunchClick: (VMInstance) -> Unit,
     onConnectClick: (VMInstance) -> Unit,
     onStopClick: (VMInstance) -> Unit,
+    onRestartClick: (VMInstance) -> Unit = {},
     onCardClick: (VMInstance) -> Unit,
     onDeleteClick: (VMInstance) -> Unit,
     modifier: Modifier = Modifier,
@@ -95,7 +96,12 @@ fun InstanceCard(
                     maxLines = 1,
                 )
                 Text(
-                    text = instance.androidVersionDisplay,
+                    text = "Box: ${instance.androidVersionDisplay}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "RAM ${instance.ramMb} MB · Disk ${instance.storageMb} MB",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -190,6 +196,13 @@ fun InstanceCard(
                             )
                         }
                         DropdownMenuItem(
+                            text = { Text("Restart") },
+                            onClick = {
+                                showMenu = false
+                                onRestartClick(instance)
+                            },
+                        )
+                        DropdownMenuItem(
                             text = { Text("View Details") },
                             onClick = {
                                 showMenu = false
@@ -249,7 +262,7 @@ fun VMStatus.toColor(): Color = when (this) {
 fun VMStatus.displayName(): String = when (this) {
     VMStatus.RUNNING -> "Running"
     VMStatus.STOPPED -> "Stopped"
-    VMStatus.BOOTING -> "Booting…"
-    VMStatus.ERROR   -> "Error"
+    VMStatus.BOOTING -> "Starting…"
+    VMStatus.ERROR   -> "Failed"
     VMStatus.PAUSED  -> "Paused"
 }

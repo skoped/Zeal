@@ -15,17 +15,20 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class HomeUiState(val instances: List<VMInstance> = emptyList(), val isLoading: Boolean = true, val error: String? = null)
+data class HomeUiState(val instances: List<VMInstance> = emptyList(), val isLoading: Boolean = true, val error: String? = null, val notice: String? = null)
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(private val instanceRepo: InstanceRepository, private val vmManager: VineVMManager) : ViewModel() {
 
     private val errorFlow = MutableStateFlow<String?>(null)
 
-    val uiState: StateFlow<HomeUiState> = instanceRepo.observeAll()
-        .combine(errorFlow) { instances, error ->
-            HomeUiState(instances = instances, isLoading = false, error = error)
-        }
+    val uiState: StateFlow<HomeUiState> = combine(
+        instanceRepo.observeAll(),
+        errorFlow,
+        vmManager.notice,
+    ) { instances, error, notice ->
+        HomeUiState(instances = instances, isLoading = false, error = error, notice = notice)
+    }
         .stateIn(
             scope = viewModelScope,
             // No grace period: sources are already-cached hot flows, so a rebuild on resubscribe is cheap
@@ -41,6 +44,17 @@ class HomeViewModel @Inject constructor(private val instanceRepo: InstanceReposi
             instanceRepo.touchLastUsed(instance.id)
             vmManager.startInstance(instance)
         }
+    }
+
+    fun restartInstance(instance: VMInstance) {
+        viewModelScope.launch {
+            instanceRepo.touchLastUsed(instance.id)
+            vmManager.restartInstance(instance)
+        }
+    }
+
+    fun clearNotice() {
+        vmManager.clearNotice()
     }
 
     fun stopInstance(instance: VMInstance) {

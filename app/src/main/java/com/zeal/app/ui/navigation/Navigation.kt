@@ -35,6 +35,7 @@ sealed class Screen(val route: String) {
         fun createRoute(instanceId: String) = "vm_display/$instanceId"
     }
     data object AppShortcuts : Screen("app_shortcuts")
+    data object Downloads : Screen("downloads")
     data object About : Screen("about")
     data object Limits : Screen("limits")
     data object Licenses : Screen("licenses")

@@ -23,12 +23,22 @@ fun HomeScreen(
     onLaunchInstance: (VMInstance) -> Unit,
     onConnectInstance: (VMInstance) -> Unit,
     onStopInstance: (VMInstance) -> Unit,
+    onRestartInstance: (VMInstance) -> Unit,
+    notice: String? = null,
+    onNoticeShown: () -> Unit = {},
     onInstanceDetail: (VMInstance) -> Unit,
     onDeleteInstance: (VMInstance) -> Unit,
     onCreateInstance: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val snackbarHost = remember { SnackbarHostState() }
+    LaunchedEffect(notice) {
+        val text = notice ?: return@LaunchedEffect
+        snackbarHost.showSnackbar(text)
+        onNoticeShown()
+    }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHost) },
         topBar = {
             TopAppBar(
                 title = { Text("Instances") },
@@ -74,6 +84,7 @@ fun HomeScreen(
                             onLaunchClick = onLaunchInstance,
                             onConnectClick = onConnectInstance,
                             onStopClick = onStopInstance,
+                            onRestartClick = onRestartInstance,
                             onCardClick = onInstanceDetail,
                             onDeleteClick = onDeleteInstance,
                         )

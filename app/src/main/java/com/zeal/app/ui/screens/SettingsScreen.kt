@@ -49,6 +49,7 @@ fun SettingsScreen(
     onAboutClick: () -> Unit,
     onLimitsClick: () -> Unit,
     onOpenShortcuts: () -> Unit,
+    onOpenDownloads: () -> Unit,
     shizukuStatus: ShizukuStatus,
     onRequestShizukuPermission: () -> Unit,
     probeState: ProbeState,
@@ -170,6 +171,12 @@ fun SettingsScreen(
                     title = "App Shortcuts",
                     subtitle = "Put an app from an instance on your home screen",
                     onClick = onOpenShortcuts,
+                )
+                NavigateSettingsItem(
+                    icon = Icons.Outlined.Download,
+                    title = "Downloads",
+                    subtitle = "Every download in progress and past: pause, resume, retry",
+                    onClick = onOpenDownloads,
                 )
             }
 

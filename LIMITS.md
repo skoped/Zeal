@@ -85,6 +85,12 @@ failed check names the rule or the property that failed. See
 [docs/gsi-bridge.md](docs/gsi-bridge.md) for what the system-side bridge
 overlay adds and what it does not bridge.
 
+## One guest at a time
+
+The engine runs one guest at a time. A second start is queued and waits until
+the first guest stops. Zeal tells you this in one sentence and does not pretend
+both are running. See [docs/instance-concurrency.md](docs/instance-concurrency.md).
+
 ## Untested ground
 
 No GSI boot has been verified on a real phone yet. A stock GSI may fail to boot
