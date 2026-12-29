@@ -130,7 +130,7 @@ object ImagePropReader {
         fun get(key: String) = map[key].orEmpty()
         fun sdkOf(key: String): Int? = map[key]?.trim()?.toIntOrNull()
         val gsi = map["ro.build.version.sdk"] != null
-        val prefix = if (gsi) "" else "ro.vendor."
+        val prefix = if (gsi) "ro." else "ro.vendor."
         val sdk = sdkOf(if (gsi) "ro.build.version.sdk" else "ro.vendor.build.version.sdk")
         val abilist = splitList(map[prefix + "product.cpu.abilist"].orEmpty())
         val abi = get(prefix + "product.cpu.abi").ifEmpty { abilist.firstOrNull().orEmpty() }
