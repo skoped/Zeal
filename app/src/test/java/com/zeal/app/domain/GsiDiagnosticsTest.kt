@@ -72,4 +72,19 @@ class GsiDiagnosticsTest {
         assertThat(report).contains("Pairing rule: none (unpaired)")
         assertThat(report).contains("No engine log yet")
     }
+
+    @Test
+    fun `host note explains blocked namespaces and missing binderfs without asking for root`() {
+        val note = RootlessHostNote.fromReport(
+            "uid=10776\nunshare=0\nprivate_mounts=0\nunshare_errno=1\nmount_errno=0\nbinderfs=0\n",
+        )
+        assertThat(note).contains("unshare EPERM")
+        assertThat(note).contains("binderfs")
+        assertThat(note).contains("no setting or root")
+    }
+
+    @Test
+    fun `host note is absent when host probe is normal`() {
+        assertThat(RootlessHostNote.fromReport("unshare=1\nunshare_errno=0\nbinderfs=1\n")).isNull()
+    }
 }

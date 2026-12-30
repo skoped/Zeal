@@ -616,6 +616,14 @@ void Instance::poll() {
     }
     if (exited(keeper_pid_, &code)) {
         keeper_pid_ = -1;
+        if (code == 139) {
+            return fail("Stage failed (init): Android's first process crashed with SIGSEGV (exit 139). "
+                        "Open GSI diagnostics and send the full log to the developer.");
+        }
+        if (code == 88 || code == 86) {
+            return fail("Stage failed (init): this phone blocks the app runtime setup Zeal needs (exit " +
+                        std::to_string(code) + "). Use a device that allows it; root is not needed.");
+        }
         return fail("Stage failed (init): Android stopped (init exited with " + std::to_string(code) + ")");
     }
     if (exited(binderd_pid_, &code)) {

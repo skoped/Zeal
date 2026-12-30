@@ -81,6 +81,18 @@ class VineVMManager @Inject constructor(
     val hostAbis: List<String> = Build.SUPPORTED_ABIS.toList()
     val hostSupports32bit: Boolean by lazy { VineRuntime.isLoaded && VineRuntime.hostSupportsAArch32() }
 
+    // Probed before the first rootless boot, so diagnostics and failures show one plain sentence about host limits.
+    private val rootlessHostNote: String? by lazy {
+        if (!VineRuntime.isLoaded) null else RootlessHostNote.fromReport(VineRuntime.probeHost())
+    }
+
+    // What the failure screen shows: the engine error plus the host sentence when the rootless init stage failed.
+    fun failureMessage(instanceId: String, reason: String?): String? {
+        if (reason.isNullOrBlank() || !isRootless(instanceId)) return reason
+        val note = rootlessHostNote ?: return reason
+        return if (reason.contains("Stage failed") || reason.contains("init exited")) "$reason\n\n$note" else reason
+    }
+
     private val helper = HelperClient(scope) {
         val libDir = context.applicationInfo.nativeLibraryDir
         val qemu = File(libDir, HelperLauncher.QEMU_LIB).takeIf { it.isFile }?.path
@@ -415,12 +427,14 @@ class VineVMManager @Inject constructor(
     suspend fun fetchDiagnostics(instanceId: String): String {
         val lastError = errorFlows[instanceId]?.value
         val errorLine = if (lastError.isNullOrBlank()) "" else "Last error: $lastError\n\n"
+        val hostLine = rootlessHostNote?.let { "$it\n\n" } ?: ""
         val engine = helperFor(instanceId)
-        if (engine.isReady && isActive(instanceId)) {
+        // Keep the failed boot's engine logs: the helper holds them until the next start.
+        if (engine.isReady && (isActive(instanceId) || !lastError.isNullOrBlank())) {
             val reply = engine.request("diag", instanceId)
-            if (reply.ok) return errorLine + reply.payload
+            if (reply.ok) return errorLine + hostLine + reply.payload
         }
-        return errorLine + deviceReport()
+        return errorLine + hostLine + deviceReport()
     }
 
     // What this phone offers the engine, plus the state of the root helper

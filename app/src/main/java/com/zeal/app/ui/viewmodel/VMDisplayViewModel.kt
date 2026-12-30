@@ -74,7 +74,7 @@ class VMDisplayViewModel @Inject constructor(
             vmManager.statusFlow(id).collect { status = it }
         }
         val errorJob = viewModelScope.launch {
-            vmManager.errorFlow(id).collect { errorText = it }
+            vmManager.errorFlow(id).collect { errorText = vmManager.failureMessage(id, it) }
         }
         val displayJob = viewModelScope.launch(Dispatchers.Default) {
             val found = instanceRepo.getById(id) ?: return@launch
