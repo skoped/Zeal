@@ -127,7 +127,7 @@ fun CatalogScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Try UI") },
+                title = { Text("Get Android") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
@@ -143,13 +143,13 @@ fun CatalogScreen(
         ) {
             item {
                 Text(
-                    text = "Try another Android UI — without rebooting or touching HyperOS.",
+                    text = "Get an Android guest — without rebooting or touching HyperOS.",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "A real ROM runs inside this app in its own sandbox. Everything stays uninstallable and reversible.",
+                    text = "Download the official Waydroid arm64 system + vendor images. Zeal verifies them and installs a ready box (.vrom) that runs inside this app.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

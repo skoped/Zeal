@@ -2,7 +2,7 @@
 
 `DownloadManager` (`app/src/main/java/com/zeal/app/data/repository/DownloadManager.kt`)
 is the single place for every download: ROM `.vrom` files from the ROMs tab,
-and the Waydroid `system.zip` / `vendor.zip` files from the Try UI catalog.
+and the Waydroid `system.zip` / `vendor.zip` files from the Get Android catalog.
 
 - **Queue**: one download runs at a time, the rest wait in order
   (`DownloadQueue`, `app/src/main/java/com/zeal/app/domain/DownloadQueue.kt`).

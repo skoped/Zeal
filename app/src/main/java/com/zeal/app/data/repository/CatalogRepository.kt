@@ -120,7 +120,7 @@ class CatalogRepository @Inject constructor(
                 CatalogArchive.packVrom(
                     out = vrom,
                     displayName = "LineageOS 20 (Waydroid arm64)",
-                    description = "Official Waydroid OTA image, installed from the Try UI catalog",
+                    description = "Official Waydroid OTA image, installed from the Get Android tab",
                     images = images,
                 )
                 onProgress(CatalogUpdate("Installing ROM…", if (totalBoth != null) 0.98f else null))

@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,6 +30,7 @@ fun HomeScreen(
     onInstanceDetail: (VMInstance) -> Unit,
     onDeleteInstance: (VMInstance) -> Unit,
     onCreateInstance: () -> Unit,
+    onGetAndroid: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val snackbarHost = remember { SnackbarHostState() }
@@ -80,6 +82,7 @@ fun HomeScreen(
             if (isEmpty) {
                 HomeEmptyState(
                     onCreateInstance = onCreateInstance,
+                    onGetAndroid = onGetAndroid,
                     modifier = Modifier.fillMaxSize().padding(innerPadding),
                 )
             } else {
@@ -106,7 +109,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeEmptyState(onCreateInstance: () -> Unit, modifier: Modifier = Modifier) {
+private fun HomeEmptyState(onCreateInstance: () -> Unit, onGetAndroid: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -150,6 +153,16 @@ private fun HomeEmptyState(onCreateInstance: () -> Unit, modifier: Modifier = Mo
             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Create Instance")
+        }
+        Spacer(Modifier.height(12.dp))
+        FilledTonalButton(
+            onClick = onGetAndroid,
+            shape = MaterialTheme.shapes.large,
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
+        ) {
+            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Get Android")
         }
     }
 }

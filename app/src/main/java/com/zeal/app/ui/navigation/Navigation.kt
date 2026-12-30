@@ -61,7 +61,7 @@ val bottomNavItems = listOf(
     ),
     BottomNavItem(
         screen = Screen.Catalog,
-        label = "Try UI",
+        label = "Get Android",
         selectedIcon = Icons.Filled.Explore,
         unselectedIcon = Icons.Outlined.Explore,
     ),

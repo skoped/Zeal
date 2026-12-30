@@ -7,6 +7,11 @@ if (hasReleaseSigning) {
     keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
 
+// CI sets ZEAL_BUILD_NUMBER (the build-N release number); GitHub run number and 1 are fallbacks.
+val ciBuildNumber = System.getenv("ZEAL_BUILD_NUMBER")?.trim()?.toIntOrNull()
+    ?: System.getenv("GITHUB_RUN_NUMBER")?.trim()?.toIntOrNull()
+    ?: 1
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -31,8 +36,8 @@ android {
         applicationId = "com.zeal.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0-alpha"
+        versionCode = ciBuildNumber
+        versionName = "0.1.0-alpha-build$ciBuildNumber"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

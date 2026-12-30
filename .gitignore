@@ -101,6 +101,8 @@ $RECYCLE.BIN/
 # NEVER commit signing keys or secrets to git.
 *.jks
 *.keystore
+# Fixed Android debug keystore for CI test builds (standard debug alias, not a secret).
+!ci/test-debug.keystore
 keystore.properties
 google-services.json
 *.p12
