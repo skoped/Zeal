@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.zeal.app.R
+import com.zeal.app.ui.theme.ZealCardShape
+import com.zeal.app.ui.theme.ZealTopBar
 
 // Offline, read-only page: what Zeal cannot do yet. Every text comes from res/values/strings.xml.
 @OptIn(ExperimentalMaterial3Api::class)
@@ -18,18 +20,13 @@ import com.zeal.app.R
 fun LimitsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.limits_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.limits_back))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                )
+            ZealTopBar(
+                title = stringResource(R.string.limits_title),
+                subtitle = "What Zeal can and cannot do yet",
+                onBack = onBack,
             )
         },
+        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { innerPadding ->
         Column(
@@ -43,7 +40,7 @@ fun LimitsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 text = stringResource(R.string.limits_intro),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             )
             LimitSection(
                 title = stringResource(R.string.limits_networking_title),
@@ -92,10 +89,10 @@ fun LimitsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 private fun LimitSection(title: String, body: String) {
     Surface(
-        shape = MaterialTheme.shapes.large,
+        shape = ZealCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(text = title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)

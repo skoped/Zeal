@@ -2,57 +2,54 @@ package com.zeal.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Wayondroid brand palette: seed for Material You, and static fallback pre-Android 12
+// Zeal brand palette: warm paper, ink and one ember accent.
+// The ember accent is used for the main action and selected state only.
+val ZealEmber10 = Color(0xFF3B0E00)
+val ZealEmber20 = Color(0xFF5C1700)
+val ZealEmber30 = Color(0xFF822600)
+val ZealEmber40 = Color(0xFFB33A10)
+val ZealEmber80 = Color(0xFFFFB59B)
+val ZealEmber90 = Color(0xFFFFDBCF)
 
-// Primary: Vine green
-val VineGreen10 = Color(0xFF002204)
-val VineGreen20 = Color(0xFF003A08)
-val VineGreen30 = Color(0xFF00540E)
-val VineGreen40 = Color(0xFF006E14)
-val VineGreen80 = Color(0xFF83DA72)
-val VineGreen90 = Color(0xFF9FF88C)
+// Ink secondary, used for quiet surfaces and secondary text containers.
+val ZealInk10 = Color(0xFF151A21)
+val ZealInk20 = Color(0xFF2A3039)
+val ZealInk30 = Color(0xFF404751)
+val ZealInk40 = Color(0xFF57606C)
+val ZealInk80 = Color(0xFFBBC7D6)
+val ZealInk90 = Color(0xFFD7E2F0)
 
-// Secondary: Earthy neutral
-val VineBrown10 = Color(0xFF1A1200)
-val VineBrown20 = Color(0xFF302100)
-val VineBrown30 = Color(0xFF493300)
-val VineBrown40 = Color(0xFF634600)
-val VineBrown80 = Color(0xFFE8C06E)
-val VineBrown90 = Color(0xFFFFDFA1)
+// Muted teal tertiary for information and supporting accents.
+val ZealTeal10 = Color(0xFF00201C)
+val ZealTeal20 = Color(0xFF003731)
+val ZealTeal30 = Color(0xFF005048)
+val ZealTeal40 = Color(0xFF0B6B60)
+val ZealTeal80 = Color(0xFF83D5C8)
+val ZealTeal90 = Color(0xFFA9F2E5)
 
-// Tertiary: Teal accent
-val VineTeal10 = Color(0xFF001F26)
-val VineTeal20 = Color(0xFF003640)
-val VineTeal30 = Color(0xFF004E5C)
-val VineTeal40 = Color(0xFF006779)
-val VineTeal80 = Color(0xFF5BD7F3)
-val VineTeal90 = Color(0xFFB5EEFF)
+val ZealError10 = Color(0xFF410002)
+val ZealError20 = Color(0xFF690005)
+val ZealError30 = Color(0xFF93000A)
+val ZealError40 = Color(0xFFBA1A1A)
+val ZealError80 = Color(0xFFFFB4AB)
+val ZealError90 = Color(0xFFFFDAD6)
 
-// Error
-val VineError10 = Color(0xFF410002)
-val VineError20 = Color(0xFF690005)
-val VineError30 = Color(0xFF93000A)
-val VineError40 = Color(0xFFBA1A1A)
-val VineError80 = Color(0xFFFFB4AB)
-val VineError90 = Color(0xFFFFDAD6)
+// Warm bone / charcoal neutrals.
+val ZealNeutral10 = Color(0xFF201A17)
+val ZealNeutral20 = Color(0xFF352F2B)
+val ZealNeutral90 = Color(0xFFE9DFD8)
+val ZealNeutral95 = Color(0xFFF4EDE8)
+val ZealNeutral99 = Color(0xFFFCF8F4)
 
-// Neutral
-val VineNeutral10 = Color(0xFF1A1C19)
-val VineNeutral20 = Color(0xFF2F312C)
-val VineNeutral90 = Color(0xFFE2E3DB)
-val VineNeutral95 = Color(0xFFF0F1E9)
-val VineNeutral99 = Color(0xFFFBFDF4)
+val ZealNeutralVariant30 = Color(0xFF54443C)
+val ZealNeutralVariant50 = Color(0xFF87746A)
+val ZealNeutralVariant60 = Color(0xFFA38E83)
+val ZealNeutralVariant80 = Color(0xFFD9C8BD)
+val ZealNeutralVariant90 = Color(0xFFEDE0D8)
 
-// Neutral variant
-val VineNeutralVariant30 = Color(0xFF414941)
-val VineNeutralVariant50 = Color(0xFF71796E)
-val VineNeutralVariant60 = Color(0xFF8A9389)
-val VineNeutralVariant80 = Color(0xFFBBC9B7)
-val VineNeutralVariant90 = Color(0xFFD7E5D2)
-
-// Status colors, for VM state indicators, not part of the M3 scheme
-val VineStatusRunning = Color(0xFF4CAF50)
-val VineStatusStopped = Color(0xFF9E9E9E)
-val VineStatusBooting = Color(0xFFFF9800)
-val VineStatusError = Color(0xFFF44336)
-val VineStatusPaused = Color(0xFF2196F3)
+// Status colors, for VM state indicators, not part of the M3 scheme.
+val VineStatusRunning = Color(0xFF3E8E5B)
+val VineStatusStopped = Color(0xFF8B817B)
+val VineStatusBooting = Color(0xFFD9822B)
+val VineStatusError = Color(0xFFD1382B)
+val VineStatusPaused = Color(0xFF3E6FA8)

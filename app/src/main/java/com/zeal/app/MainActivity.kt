@@ -16,7 +16,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -183,7 +189,6 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
                     onNoticeShown = vm::clearNotice,
                     onInstanceDetail = { navController.navigate(Screen.InstanceDetail.createRoute(it.id)) },
                     onDeleteInstance = vm::deleteInstance,
-                    onCreateInstance = { navController.navigate(Screen.ROMs.route) },
                     onGetAndroid = {
                         navController.navigate(Screen.Catalog.route) {
                             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -207,6 +212,7 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
                     onPickVendor = vm::pickVendorImage,
                     onClearVendor = vm::clearVendorImage,
                     onRemoveOriginals = vm::setRemoveOriginals,
+                    onAutoVendor = vm::setRawAutoVendor,
                     onStart = vm::startRawImport,
                     onClose = vm::closeRawImport,
                 )
@@ -221,32 +227,43 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
                     onApiLevel = vm::setGsiApiLevel,
                     onAbis = vm::setGsiAbis,
                     onDescription = vm::setGsiDescription,
+                    onAutoVendor = vm::setGsiAutoVendor,
                     onStart = vm::startGsiImport,
                     onClose = vm::closeGsiImport,
                 )
                 ROMsScreen(
-                    roms = uiState.roms,
-                    downloadProgress = uiState.downloadProgress,
-                    onDownloadROM = vm::download,
-                    onDeleteROM = vm::delete,
-                    onROMDetail = { navController.navigate(Screen.ROMDetail.createRoute(it.id)) },
+                    uiState = uiState,
+                    onRefresh = vm::refresh,
+                    onAutoVendorChange = vm::setAutoVendor,
+                    onDownload = vm::download,
+                    onPause = vm::pause,
+                    onResume = vm::resume,
+                    onOpenInstalled = { navController.navigate(Screen.ROMDetail.createRoute(it.id)) },
+                    onDeleteImage = vm::delete,
                     onImportRom = vm::importLocalRom,
                     onImportSystemImage = vm::openRawImport,
                     onImportGsi = vm::openGsiImport,
                     importError = importError,
                     onImportErrorShown = vm::clearImportError,
-                    isLoading = uiState.isLoading,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
 
             composable(Screen.Catalog.route) {
                 val vm: CatalogViewModel = hiltViewModel()
+                val uiState by vm.uiState.collectAsStateWithLifecycle()
                 val runState by vm.runState.collectAsStateWithLifecycle()
+                val autoVendor by vm.autoVendor.collectAsStateWithLifecycle()
                 CatalogScreen(
+                    uiState = uiState,
                     runState = runState,
+                    autoVendor = autoVendor,
+                    onAutoVendorChange = vm::setAutoVendor,
                     onQuickRun = vm::quickRunLineage,
+                    onPause = vm::pause,
+                    onResume = vm::resume,
                     onCancel = vm::cancel,
+                    onReload = vm::load,
                     onOpenRoms = { navController.navigate(Screen.ROMs.route) },
                     onClearError = vm::clearError,
                     modifier = Modifier.fillMaxSize(),
@@ -393,21 +410,38 @@ private fun VineBottomNavBar(navController: NavController) {
     }
     if (!showBar) return
 
-    NavigationBar {
-        bottomNavItems.forEach { item ->
-            val selected = current?.hierarchy?.any { it.route == item.screen.route } == true
-            NavigationBarItem(
-                icon = { Icon(if (selected) item.selectedIcon else item.unselectedIcon, item.label) },
-                label = { Text(item.label) },
-                selected = selected,
-                onClick = {
-                    navController.navigate(item.screen.route) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
-            )
+    Surface(
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 2.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+    ) {
+        NavigationBar(
+            containerColor = Color.Transparent,
+            tonalElevation = 0.dp,
+        ) {
+            bottomNavItems.forEach { item ->
+                val selected = current?.hierarchy?.any { it.route == item.screen.route } == true
+                NavigationBarItem(
+                    icon = { Icon(if (selected) item.selectedIcon else item.unselectedIcon, item.label) },
+                    label = { Text(item.label) },
+                    selected = selected,
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                    onClick = {
+                        navController.navigate(item.screen.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
+            }
         }
     }
 }

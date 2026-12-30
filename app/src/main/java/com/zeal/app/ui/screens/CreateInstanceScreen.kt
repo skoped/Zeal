@@ -1,13 +1,12 @@
 package com.zeal.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +21,11 @@ import com.zeal.app.domain.RawRomStore
 import com.zeal.app.domain.StorageSizing
 import com.zeal.app.ui.components.StorageSizePicker
 import com.zeal.app.ui.components.rememberMaxStorageMb
+import com.zeal.app.ui.theme.ZealButtonShape
+import com.zeal.app.ui.theme.ZealCard
+import com.zeal.app.ui.theme.ZealHeroShape
+import com.zeal.app.ui.theme.ZealPrimaryButton
+import com.zeal.app.ui.theme.ZealTopBar
 import com.zeal.app.ui.viewmodel.CreateInstanceState
 import com.zeal.app.ui.viewmodel.CreateInstanceViewModel
 
@@ -66,15 +70,13 @@ fun CreateInstanceScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("New Instance") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            ZealTopBar(
+                title = "New box",
+                subtitle = "Name it and set its size",
+                onBack = onBack,
             )
         },
+        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier,
     ) { padding ->
         val currentRom = rom
@@ -90,91 +92,123 @@ fun CreateInstanceScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                "Based on ${currentRom.displayName}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (RawRomStore.isRawRom(currentRom.localPath)) {
+            ZealCard(
+                shape = ZealHeroShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                border = false,
+            ) {
                 Text(
-                    currentRom.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "NEW ANDROID BOX",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
                 )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    currentRom.displayName,
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Based on Android ${currentRom.androidVersion}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (RawRomStore.isRawRom(currentRom.localPath)) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        currentRom.description,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
 
             OutlinedTextField(
                 value = name,
                 onValueChange = { vm.instanceName.value = it },
-                label = { Text("Instance name") },
+                label = { Text("Box name") },
                 singleLine = true,
+                shape = ZealButtonShape,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Column {
-                Text("Icon", style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(emojiChoices) { choice ->
-                        val selected = choice == emoji
-                        Surface(
-                            onClick = { vm.selectedEmoji.value = choice },
-                            shape = CircleShape,
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(choice, style = MaterialTheme.typography.titleLarge)
+            ZealCard {
+                Text(
+                    "LOOK AND SIZE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.height(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column {
+                        Text("Icon", style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.height(8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(emojiChoices) { choice ->
+                                val selected = choice == emoji
+                                Surface(
+                                    onClick = { vm.selectedEmoji.value = choice },
+                                    shape = CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(choice, style = MaterialTheme.typography.titleLarge)
+                                    }
+                                }
                             }
                         }
                     }
+
+                    SliderSetting(
+                        label = "RAM",
+                        value = ram,
+                        valueLabel = "$ram MB",
+                        range = 512f..4096f,
+                        step = 512,
+                        onChange = { vm.selectedRamMb.value = it },
+                    )
+
+                    Column {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Storage", style = MaterialTheme.typography.labelLarge)
+                            Text(StorageSizing.format(storage), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        StorageSizePicker(valueMb = storage, maxMb = maxStorageMb, onValueChange = { vm.selectedStorageMb.value = it })
+                    }
+
+                    SliderSetting(
+                        label = "CPU Cores",
+                        value = cpuCores,
+                        valueLabel = if (cpuCores == 0) "Unlimited" else "$cpuCores",
+                        range = 0f..8f,
+                        step = 1,
+                        onChange = { vm.selectedCpuCores.value = it },
+                    )
                 }
             }
-
-            SliderSetting(
-                label = "RAM",
-                value = ram,
-                valueLabel = "$ram MB",
-                range = 512f..4096f,
-                step = 512,
-                onChange = { vm.selectedRamMb.value = it },
-            )
-
-            Column {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Storage", style = MaterialTheme.typography.labelLarge)
-                    Text(StorageSizing.format(storage), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                }
-                StorageSizePicker(valueMb = storage, maxMb = maxStorageMb, onValueChange = { vm.selectedStorageMb.value = it })
-            }
-
-            SliderSetting(
-                label = "CPU Cores",
-                value = cpuCores,
-                valueLabel = if (cpuCores == 0) "Unlimited" else "$cpuCores",
-                range = 0f..8f,
-                step = 1,
-                onChange = { vm.selectedCpuCores.value = it },
-            )
 
             if (allowRoot) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
-                        Text("Enable root", style = MaterialTheme.typography.labelLarge)
-                        Text(
-                            "Grants Magisk/root inside this instance",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                ZealCard {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Enable root", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Grants Magisk/root inside this box",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = root, onCheckedChange = { vm.selectedRoot.value = it })
                     }
-                    Switch(checked = root, onCheckedChange = { vm.selectedRoot.value = it })
                 }
             }
 
@@ -188,27 +222,25 @@ fun CreateInstanceScreen(
 
             val creating = state as? CreateInstanceState.Creating
             if (creating != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LinearProgressIndicator(progress = { creating.progress }, modifier = Modifier.fillMaxWidth())
-                    Text(
-                        "${creating.step} (${(creating.progress * 100).toInt()}%)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                ZealCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LinearProgressIndicator(progress = { creating.progress }, modifier = Modifier.fillMaxWidth())
+                        Text(
+                            "${creating.step} (${(creating.progress * 100).toInt()}%)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
-            Button(
+            ZealPrimaryButton(
+                text = if (state is CreateInstanceState.Creating) "Creating…" else "Create box",
                 onClick = { vm.createInstance() },
                 enabled = isFormValid && state !is CreateInstanceState.Creating,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (state is CreateInstanceState.Creating) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text("Create Instance")
-            }
+            )
+            Spacer(Modifier.height(8.dp))
         }
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.zeal.app.ui.theme.ZealTopBar
 import com.zeal.app.ui.viewmodel.AboutInfoSection
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -18,18 +19,9 @@ import com.zeal.app.ui.viewmodel.AboutInfoSection
 fun AboutScreen(sections: List<AboutInfoSection>, onBack: () -> Unit, onLicenses: () -> Unit, modifier: Modifier = Modifier) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("About Wayondroid") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                )
-            )
+            ZealTopBar(title = "About Zeal", subtitle = "Version and open source", onBack = onBack)
         },
+        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { innerPadding ->
         Column(
@@ -51,7 +43,7 @@ fun AboutScreen(sections: List<AboutInfoSection>, onBack: () -> Unit, onLicenses
                 NavigateSettingsItem(
                     icon = Icons.Outlined.Article,
                     title = "Licenses",
-                    subtitle = "Third-party libraries bundled with Wayondroid",
+                    subtitle = "Third-party libraries bundled with Zeal",
                     onClick = onLicenses,
                 )
             }

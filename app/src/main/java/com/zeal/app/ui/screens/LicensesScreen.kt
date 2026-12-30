@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.zeal.app.ui.theme.ZealTopBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -28,18 +29,9 @@ import kotlinx.coroutines.withContext
 fun LicensesScreen(onBack: () -> Unit, onLibraryClick: (Int) -> Unit, modifier: Modifier = Modifier) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Licenses") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                )
-            )
+            ZealTopBar(title = "Licenses", subtitle = "Open source notices", onBack = onBack)
         },
+        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { innerPadding ->
         LazyColumn(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
@@ -72,18 +64,9 @@ fun LicenseDetailScreen(libraryIndex: Int, onBack: () -> Unit, modifier: Modifie
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(lib.name) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                )
-            )
+            ZealTopBar(title = lib.name, subtitle = lib.license.displayName, onBack = onBack)
         },
+        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { innerPadding ->
         Column(

@@ -61,14 +61,24 @@ object CatalogArchive {
         return listOf(system, vendor)
     }
 
-    fun packVrom(out: File, displayName: String, description: String, images: List<Extracted>): File {
+    fun packVrom(
+        out: File,
+        displayName: String,
+        description: String,
+        images: List<Extracted>,
+        androidVersion: String = "13",
+        apiLevel: Int = 33,
+        releaseDate: String = "",
+    ): File {
         val manifest = buildJsonObject {
             put("kind", "waydroid")
             put("displayName", displayName)
-            put("androidVersion", "13")
-            put("apiLevel", 33)
+            put("androidVersion", androidVersion)
+            put("apiLevel", apiLevel)
             put("description", description)
             put("supportedAbis", JsonArray(listOf(JsonPrimitive("arm64-v8a"))))
+            put("has32BitSupport", false)
+            if (releaseDate.isNotBlank()) put("releaseDate", releaseDate)
             put("sha256", JsonObject(images.associate { it.name to JsonPrimitive(it.sha256) }))
         }
         val bytes = Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), manifest).toByteArray()

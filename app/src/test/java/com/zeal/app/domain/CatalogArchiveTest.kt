@@ -153,4 +153,49 @@ class CatalogArchiveTest {
 
         assertThat(DownloadMirrors.candidates("https://ota.waydro.id/system.zip")).containsExactly("https://ota.waydro.id/system.zip")
     }
+
+    @Test
+    fun `Waydroid OTA browser lists every system image and pairs the newest MAINLINE vendor`() {
+        val systemBody = """
+            {"response":[
+              {"url":"https://example.org/system-20.zip","id":"sys20","filename":"lineage-20.0-20260927-VANILLA-waydroid_arm64_only-system.zip","size":733009660,"datetime":1790467200,"version":"20.0","romtype":"VANILLA"},
+              {"url":"https://example.org/system-19.zip","id":"sys19","filename":"lineage-19.1-20250101-VANILLA-waydroid_arm64_only-system.zip","size":600000000,"datetime":1735689600,"version":"19.1","romtype":"VANILLA"},
+              {"url":"https://example.org/system-old.zip","id":"sys-old","filename":"lineage-20.0-20260101-VANILLA-waydroid_arm64_only-system.zip","size":500000000,"datetime":1767225600,"version":"20.0","romtype":"VANILLA"}
+            ]}
+        """.trimIndent()
+        val vendorBody = """
+            {"response":[
+              {"url":"https://example.org/vendor-new.zip","id":"ven-new","filename":"lineage-20.0-20261022-MAINLINE-waydroid_arm64_only-vendor.zip","size":77356908,"datetime":1792627200,"version":"20.0","romtype":"MAINLINE"},
+              {"url":"https://example.org/vendor-old.zip","id":"ven-old","filename":"lineage-20.0-20260101-MAINLINE-waydroid_arm64_only-vendor.zip","size":70000000,"datetime":1767225600,"version":"20.0","romtype":"MAINLINE"}
+            ]}
+        """.trimIndent()
+
+        val releases = WaydroidOta.parseReleases(systemBody, vendorBody)
+
+        assertThat(releases).hasSize(3)
+        assertThat(releases.first().version).isEqualTo("20.0")
+        assertThat(releases.first().androidVersion).isEqualTo("13")
+        assertThat(releases.first().apiLevel).isEqualTo(33)
+        assertThat(releases.first().releaseDate).isEqualTo("2026-09-27")
+        assertThat(releases.first().system.filename).isEqualTo("lineage-20.0-20260927-VANILLA-waydroid_arm64_only-system.zip")
+        assertThat(releases.first().vendor.sha256).isEqualTo("ven-new")
+        assertThat(releases.map { it.id }).containsNoDuplicates()
+        assertThat(releases.first().totalSizeBytes).isEqualTo(733009660L + 77356908L)
+        val older = releases.first { it.version == "19.1" }
+        assertThat(older.androidVersion).isEqualTo("12.1")
+        assertThat(older.apiLevel).isEqualTo(32)
+        assertThat(older.vendor.sha256).isEqualTo("ven-new")
+    }
+
+    @Test
+    fun `Waydroid OTA version and Android level mapping is stable`() {
+        assertThat(WaydroidOta.androidLevel("18.1")).isEqualTo("11" to 30)
+        assertThat(WaydroidOta.androidLevel("19.0")).isEqualTo("12" to 31)
+        assertThat(WaydroidOta.androidLevel("20.0")).isEqualTo("13" to 33)
+        assertThat(WaydroidOta.androidLevel("21.0")).isEqualTo("14" to 34)
+        assertThat(WaydroidOta.androidLevel("22.0")).isEqualTo("15" to 35)
+        assertThat(WaydroidOta.androidLevel("23.0")).isEqualTo("16" to 36)
+        assertThat(WaydroidOta.parseVersion("lineage-20.0-20260927-VANILLA-waydroid_arm64_only-system.zip")).isEqualTo("20.0")
+        assertThat(WaydroidOta.parseVersion("lineage-19.1-20250101-VANILLA-waydroid_arm64_only-system.zip")).isEqualTo("19.1")
+    }
 }

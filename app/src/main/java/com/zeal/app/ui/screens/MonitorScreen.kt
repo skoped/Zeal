@@ -69,6 +69,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeal.app.data.monitor.ProcessInfo
 import com.zeal.app.data.monitor.ProcessRole
 import com.zeal.app.ui.theme.VineStatusBooting
+import com.zeal.app.ui.theme.ZealCardShape
+import com.zeal.app.ui.theme.ZealDialogShape
+import com.zeal.app.ui.theme.ZealTopBar
 import com.zeal.app.ui.theme.VineStatusError
 import com.zeal.app.ui.theme.VineStatusPaused
 import com.zeal.app.ui.theme.VineStatusRunning
@@ -141,8 +144,9 @@ fun MonitorScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Monitor") },
+            ZealTopBar(
+                title = "Monitor",
+                subtitle = "Processes and cleanup",
                 actions = {
                     if (isLoading) {
                         CircularProgressIndicator(
@@ -157,19 +161,17 @@ fun MonitorScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier,
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "summary") {
@@ -225,7 +227,7 @@ fun MonitorScreen(
 
             if (isLoading && processes.isEmpty()) {
                 item(key = "loading") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(shape = ZealCardShape, modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -241,7 +243,7 @@ fun MonitorScreen(
                 }
             } else if (visibleProcesses.isEmpty()) {
                 item(key = "empty") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(shape = ZealCardShape, modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -286,8 +288,8 @@ fun MonitorScreen(
 
     processPendingKill?.let { target ->
         AlertDialog(
+            shape = ZealDialogShape,
             onDismissRequest = { processPendingKill = null },
-            shape = MaterialTheme.shapes.extraLarge,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = {
                 Icon(
@@ -327,8 +329,8 @@ fun MonitorScreen(
 
     if (showKillOrphansDialog) {
         AlertDialog(
+            shape = ZealDialogShape,
             onDismissRequest = { showKillOrphansDialog = false },
-            shape = MaterialTheme.shapes.extraLarge,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = {
                 Icon(
@@ -369,8 +371,8 @@ fun MonitorScreen(
 
     if (showKillAllDialog) {
         AlertDialog(
+            shape = ZealDialogShape,
             onDismissRequest = { showKillAllDialog = false },
-            shape = MaterialTheme.shapes.extraLarge,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = {
                 Icon(
@@ -485,6 +487,7 @@ private fun SummaryCard(
         MaterialTheme.colorScheme.onSurface
     }
     Card(
+        shape = ZealCardShape,
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = containerColor),
     ) {
@@ -517,6 +520,7 @@ private fun RefreshControlsCard(
     onRefreshClick: () -> Unit,
 ) {
     Card(
+        shape = ZealCardShape,
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
@@ -638,6 +642,7 @@ private fun AbsoluteControlSection(
     onKillAllClick: () -> Unit,
 ) {
     Card(
+        shape = ZealCardShape,
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {

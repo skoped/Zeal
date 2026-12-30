@@ -47,6 +47,7 @@ import com.zeal.app.data.models.VMInstance
 import com.zeal.app.data.models.VMStatus
 import com.zeal.app.helper.GuestApp
 import com.zeal.app.ui.viewmodel.AppShortcutsUiState
+import com.zeal.app.ui.theme.ZealTopBar
 import com.zeal.app.ui.viewmodel.AppShortcutsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,13 +66,10 @@ fun AppShortcutsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, vm: Ap
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(selected?.name ?: "App Shortcuts") },
-                navigationIcon = {
-                    IconButton(onClick = { if (selected != null) vm.closeInstance() else onBack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            ZealTopBar(
+                title = selected?.name ?: "App Shortcuts",
+                subtitle = if (selected == null) "Put guest apps on your home screen" else "Pick an app for the home screen",
+                onBack = { if (selected != null) vm.closeInstance() else onBack() },
                 actions = {
                     if (selected != null && state.status == VMStatus.RUNNING) {
                         IconButton(onClick = vm::refresh, enabled = !state.loading) {
@@ -82,6 +80,7 @@ fun AppShortcutsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, vm: Ap
             )
         },
         snackbarHost = { SnackbarHost(snackbarHost) },
+        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier,
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {

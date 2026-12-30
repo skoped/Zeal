@@ -3,6 +3,7 @@ package com.zeal.app.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -49,12 +50,12 @@ fun InstanceCard(
     Surface(
         onClick = { onCardClick(instance) },
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = ZealCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -62,7 +63,7 @@ fun InstanceCard(
                 Box(
                     modifier = Modifier
                         .size(54.dp)
-                        .clip(MaterialTheme.shapes.large)
+                        .clip(RoundedCornerShape(18.dp))
                         .background(MaterialTheme.colorScheme.secondaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -83,7 +84,7 @@ fun InstanceCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = instance.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         modifier = Modifier.weight(1f, fill = false),
@@ -112,31 +113,38 @@ fun InstanceCard(
                     VMStatus.STOPPED, VMStatus.ERROR -> {
                         FilledTonalButton(
                             onClick = { onLaunchClick(instance) },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.height(36.dp),
+                            shape = ZealButtonShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                            modifier = Modifier.height(44.dp),
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = "Start ${instance.name}", modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Start", style = MaterialTheme.typography.labelMedium)
+                            Text("Start", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                     VMStatus.RUNNING, VMStatus.BOOTING -> {
                         Button(
                             onClick = { onConnectClick(instance) },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.height(36.dp),
+                            shape = ZealButtonShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                            modifier = Modifier.height(44.dp),
                         ) {
                             Icon(Icons.Filled.Cast, contentDescription = "Open ${instance.name}", modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Open", style = MaterialTheme.typography.labelMedium)
+                            Text("Open", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                     VMStatus.PAUSED -> {
-                        FilledTonalButton(onClick = { onConnectClick(instance) }) { Text("Open") }
+                        FilledTonalButton(
+                            onClick = { onConnectClick(instance) },
+                            shape = ZealButtonShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                            modifier = Modifier.height(44.dp),
+                        ) { Text("Open", style = MaterialTheme.typography.labelLarge) }
                     }
                 }
                 Box {
-                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(40.dp)) {
                         Icon(
                             Icons.Filled.MoreVert,
                             contentDescription = "More options",
@@ -177,7 +185,7 @@ fun InstanceCard(
 
 @Composable
 private fun StatusChip(status: VMStatus, color: Color) {
-    Surface(color = color.copy(alpha = 0.16f), shape = RoundedCornerShape(50)) {
+    Surface(color = color.copy(alpha = 0.16f), shape = ZealPillShape) {
         Text(
             text = status.displayName(),
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -190,7 +198,7 @@ private fun StatusChip(status: VMStatus, color: Color) {
 
 @Composable
 private fun SuChip() {
-    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(50)) {
+    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = ZealPillShape) {
         Text(
             text = "SU",
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),

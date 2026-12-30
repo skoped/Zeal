@@ -68,6 +68,7 @@ import com.zeal.app.helper.GuestProtocol
 import com.zeal.app.helper.TouchPoint
 import com.zeal.app.ui.GuestKeys
 import com.zeal.app.ui.components.SideControlBar
+import com.zeal.app.ui.theme.ZealPrimaryButton
 import com.zeal.app.ui.viewmodel.VMDisplayViewModel
 import kotlinx.coroutines.delay
 
@@ -224,7 +225,7 @@ private fun StatusOverlay(visible: Boolean, name: String, status: VMStatus, erro
                     stopped -> "${name.ifBlank { "The instance" }} is not running"
                     else -> "Starting ${name.ifBlank { "instance" }}…"
                 },
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.headlineSmall,
                 color = Color.White,
                 textAlign = TextAlign.Center,
             )
@@ -239,7 +240,7 @@ private fun StatusOverlay(visible: Boolean, name: String, status: VMStatus, erro
             }
             if (failed || stopped) {
                 Spacer(Modifier.height(20.dp))
-                Button(onClick = onClose) { Text("Back to instances") }
+                ZealPrimaryButton(text = "Back to instances", onClick = onClose)
             } else if (showHint) {
                 Spacer(Modifier.height(16.dp))
                 Text(

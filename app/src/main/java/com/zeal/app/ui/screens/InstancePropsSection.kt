@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.zeal.app.domain.InstancePropPresets
 import com.zeal.app.domain.InstancePropValidator
+import com.zeal.app.ui.theme.ZealCardShape
 
 data class InstancePropsUiState(
     val profileName: String? = null,
@@ -121,7 +122,7 @@ fun InstancePropsSection(
         if (running) {
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
-                shape = MaterialTheme.shapes.small,
+                shape = ZealCardShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -155,6 +156,7 @@ fun InstancePropsSection(
         }
 
         Card(
+            shape = ZealCardShape,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
             modifier = Modifier.fillMaxWidth(),
         ) {

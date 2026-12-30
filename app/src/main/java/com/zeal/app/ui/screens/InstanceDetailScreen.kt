@@ -35,6 +35,14 @@ import com.zeal.app.data.models.VMInstance
 import com.zeal.app.data.models.VMStatus
 import com.zeal.app.domain.StorageSizing
 import com.zeal.app.helper.SnapshotInfo
+import com.zeal.app.ui.theme.ZealButtonShape
+import com.zeal.app.ui.theme.ZealCard
+import com.zeal.app.ui.theme.ZealCardShape
+import com.zeal.app.ui.theme.ZealDialogShape
+import com.zeal.app.ui.theme.ZealHeroShape
+import com.zeal.app.ui.theme.ZealOutlinedButton
+import com.zeal.app.ui.theme.ZealPrimaryButton
+import com.zeal.app.ui.theme.ZealTopBar
 import com.zeal.app.ui.viewmodel.InstanceDetailViewModel
 import com.zeal.app.ui.viewmodel.SnapshotsUiState
 import com.zeal.app.ui.viewmodel.SystemImageUiState
@@ -85,16 +93,14 @@ fun InstanceDetailScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(uiState.instance?.name ?: "Instance") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            ZealTopBar(
+                title = uiState.instance?.name ?: "Android box",
+                subtitle = "Box details and settings",
+                onBack = onBack,
             )
         },
         snackbarHost = { SnackbarHost(snackbarHost) },
+        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier,
     ) { padding ->
         val instance = uiState.instance
@@ -113,20 +119,19 @@ fun InstanceDetailScreen(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Surface(
-                shape = MaterialTheme.shapes.extraLarge,
+            ZealCard(
+                shape = ZealHeroShape,
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.fillMaxWidth(),
+                border = false,
             ) {
                 Row(
-                    modifier = Modifier.padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text(instance.iconEmoji, style = MaterialTheme.typography.displaySmall)
                     Column {
-                        Text(instance.name, style = MaterialTheme.typography.headlineSmall)
+                        Text(instance.name, style = MaterialTheme.typography.headlineMedium)
                         Text(instance.androidVersionDisplay, style = MaterialTheme.typography.titleSmall)
                         Text(
                             instance.status.name.lowercase().replaceFirstChar { it.uppercase() },
@@ -137,40 +142,47 @@ fun InstanceDetailScreen(
                 }
             }
 
-            DetailRow("RAM", "${instance.ramMb} MB")
-            DetailRow("Storage", StorageSizing.format(instance.storageMb))
-            DetailRow("Root access", if (instance.isRooted) "Enabled" else "Disabled")
-            DetailRow("Created", DateFormat.getDateTimeInstance().format(Date(instance.createdAt)))
-            DetailRow("Last used", DateFormat.getDateTimeInstance().format(Date(instance.lastUsedAt)))
+            ZealCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DetailRow("RAM", "${instance.ramMb} MB")
+                    DetailRow("Storage", StorageSizing.format(instance.storageMb))
+                    DetailRow("Root access", if (instance.isRooted) "Enabled" else "Disabled")
+                    DetailRow("Created", DateFormat.getDateTimeInstance().format(Date(instance.createdAt)))
+                    DetailRow("Last used", DateFormat.getDateTimeInstance().format(Date(instance.lastUsedAt)))
+                }
+            }
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (instance.status == VMStatus.STOPPED || instance.status == VMStatus.ERROR) {
-                    Button(
+                    ZealPrimaryButton(
+                        text = "Launch",
                         onClick = {
                             vm.launch(instance)
                             onLaunch(instance.id)
                         },
+                        icon = Icons.Filled.PlayArrow,
                         modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Launch")
-                    }
+                    )
                 } else {
-                    Button(onClick = { onLaunch(instance.id) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.Cast, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Connect")
-                    }
-                    OutlinedButton(onClick = { vm.stop(instance) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Stop")
-                    }
+                    ZealPrimaryButton(
+                        text = "Connect",
+                        onClick = { onLaunch(instance.id) },
+                        icon = Icons.Filled.Cast,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ZealOutlinedButton(
+                        text = "Stop",
+                        onClick = { vm.stop(instance) },
+                        icon = Icons.Filled.Stop,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
                 OutlinedButton(
                     onClick = { showDeleteConfirm = true },
                     enabled = instance.status == VMStatus.STOPPED,
+                    shape = ZealButtonShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.height(50.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
                     Icon(Icons.Filled.Delete, contentDescription = "Delete")
@@ -224,7 +236,7 @@ fun InstanceDetailScreen(
                     }
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.large,
+                        shape = ZealCardShape,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         SelectionContainer {
@@ -249,7 +261,7 @@ fun InstanceDetailScreen(
             if (showDiagnostics) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = MaterialTheme.shapes.large,
+                    shape = ZealCardShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     SelectionContainer {
@@ -269,7 +281,7 @@ fun InstanceDetailScreen(
     if (showDeleteConfirm && dialogInstance != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = ZealDialogShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Delete ${dialogInstance.name}?") },
             text = { Text("This removes the instance and its storage. This can't be undone.") },
@@ -317,7 +329,7 @@ private fun DisplaySection(
     onResolution: (GuestResolution?) -> Unit,
 ) {
     Column {
-        Text("Display", style = MaterialTheme.typography.titleSmall)
+        Text("Display", style = MaterialTheme.typography.titleMedium)
         ChoiceSettingsItem(
             icon = Icons.Outlined.Speed,
             title = "Frame rate",
@@ -356,7 +368,7 @@ private fun SystemImageSection(state: SystemImageUiState, roms: List<ROMImage>, 
     var choosing by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("System image", style = MaterialTheme.typography.titleSmall)
+            Text("System image", style = MaterialTheme.typography.titleMedium)
             OutlinedButton(onClick = { choosing = true }, enabled = !running && !state.busy) { Text("Replace") }
         }
         state.origin?.let { origin ->
@@ -376,7 +388,7 @@ private fun SystemImageSection(state: SystemImageUiState, roms: List<ROMImage>, 
     if (choosing) {
         AlertDialog(
             onDismissRequest = { choosing = false },
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = ZealDialogShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Replace the system image?") },
             text = {
@@ -414,7 +426,7 @@ private fun SnapshotsSection(
     var pendingRestore by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Snapshots", style = MaterialTheme.typography.titleSmall)
+            Text("Snapshots", style = MaterialTheme.typography.titleMedium)
             OutlinedButton(onClick = onCreate, enabled = state.busy == null) { Text("Create snapshot") }
         }
         if (state.busy != null) {
@@ -443,7 +455,7 @@ private fun SnapshotsSection(
     pendingRestore?.let { name ->
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = ZealDialogShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Restore $name?") },
             text = { Text("The instance's current disk is replaced by this snapshot. This can't be undone.") },

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.*
@@ -21,6 +20,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zeal.app.data.models.AbiCompat
 import com.zeal.app.data.models.ROMDownloadState
+import com.zeal.app.ui.theme.ZealCard
+import com.zeal.app.ui.theme.ZealHeroShape
+import com.zeal.app.ui.theme.ZealOutlinedButton
+import com.zeal.app.ui.theme.ZealPill
+import com.zeal.app.ui.theme.ZealPrimaryButton
+import com.zeal.app.ui.theme.ZealTopBar
 import com.zeal.app.ui.viewmodel.ROMDetailViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,16 +51,14 @@ fun ROMDetailScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(uiState.rom?.displayName ?: "ROM") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            ZealTopBar(
+                title = uiState.rom?.displayName ?: "Android image",
+                subtitle = "Image details and actions",
+                onBack = onBack,
             )
         },
         snackbarHost = { SnackbarHost(snackbarHost) },
+        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier,
     ) { padding ->
         val rom = uiState.rom
@@ -71,73 +74,116 @@ fun ROMDetailScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(rom.description, style = MaterialTheme.typography.bodyLarge)
+            ZealCard(
+                shape = ZealHeroShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                border = false,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ZealPill(
+                        text = "Android ${rom.androidVersion}",
+                        container = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                        content = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    ZealPill(
+                        text = if (rom.isDownloaded) "Installed" else "Not installed",
+                        container = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                        content = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = rom.description,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
 
-            DetailRow("Android version", rom.androidVersion)
-            DetailRow("API level", rom.apiLevel.toString())
-            DetailRow("Size", formatBytes(rom.sizeBytes))
-            DetailRow("32-bit app support", if (rom.has32BitSupport) "Yes" else "No")
-            DetailRow("Released", rom.releaseDate)
-
-            Column {
-                Text("Guest ABIs on this device", style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.height(8.dp))
-                rom.supportedAbis.forEach { abi ->
-                    val runMode = AbiCompat.hostCanRun(abi, hostAbis)
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(abi, style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            runMode.name.lowercase().replaceFirstChar { it.uppercase() },
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = when (runMode) {
-                                AbiCompat.RunMode.NATIVE -> MaterialTheme.colorScheme.primary
-                                AbiCompat.RunMode.QEMU -> MaterialTheme.colorScheme.tertiary
-                                AbiCompat.RunMode.UNAVAILABLE -> MaterialTheme.colorScheme.error
-                            },
-                        )
-                    }
+            ZealCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DetailRow("Android version", rom.androidVersion)
+                    DetailRow("API level", rom.apiLevel.toString())
+                    DetailRow("Size", formatBytes(rom.sizeBytes))
+                    DetailRow("32-bit app support", if (rom.has32BitSupport) "Yes" else "No")
+                    DetailRow("Released", rom.releaseDate)
                 }
             }
 
-            Spacer(Modifier.weight(1f))
+            ZealCard {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "GUEST ABIS ON THIS DEVICE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    rom.supportedAbis.forEach { abi ->
+                        val runMode = AbiCompat.hostCanRun(abi, hostAbis)
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(abi, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                runMode.name.lowercase().replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = when (runMode) {
+                                    AbiCompat.RunMode.NATIVE -> MaterialTheme.colorScheme.primary
+                                    AbiCompat.RunMode.QEMU -> MaterialTheme.colorScheme.tertiary
+                                    AbiCompat.RunMode.UNAVAILABLE -> MaterialTheme.colorScheme.error
+                                },
+                            )
+                        }
+                    }
+                }
+            }
 
             val unavailable = uiState.runMode == AbiCompat.RunMode.UNAVAILABLE
             when {
                 unavailable -> Text(
-                    "This ROM isn't compatible with your device's CPU architecture.",
+                    "This image is not compatible with your device's CPU architecture.",
                     color = MaterialTheme.colorScheme.error,
                 )
                 rom.isDownloaded -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = vm::delete, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Delete")
-                    }
-                    Button(onClick = { onCreateInstance(rom.id) }, modifier = Modifier.weight(1f)) {
-                        Text("Create Instance")
-                    }
+                    ZealOutlinedButton(
+                        text = "Delete",
+                        onClick = vm::delete,
+                        icon = Icons.Filled.Delete,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ZealPrimaryButton(
+                        text = "Create box",
+                        onClick = { onCreateInstance(rom.id) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
                 uiState.progress?.state == ROMDownloadState.DOWNLOADING -> {
                     val pct = uiState.progress?.progressPercent ?: 0
-                    LinearProgressIndicator(
-                        progress = { (uiState.progress?.progressFraction ?: 0f) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text("Downloading, $pct%", style = MaterialTheme.typography.labelSmall)
+                    ZealCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LinearProgressIndicator(
+                                progress = { (uiState.progress?.progressFraction ?: 0f) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text("Downloading, $pct%", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                 }
-                else -> Button(onClick = vm::download, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Download (${formatBytes(rom.sizeBytes)})")
-                }
+                else -> ZealPrimaryButton(
+                    text = "Download (${formatBytes(rom.sizeBytes)})",
+                    onClick = vm::download,
+                    icon = Icons.Filled.Download,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }

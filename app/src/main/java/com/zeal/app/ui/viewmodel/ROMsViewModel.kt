@@ -3,16 +3,22 @@ package com.zeal.app.ui.viewmodel
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.zeal.app.data.models.DownloadProgress
 import com.zeal.app.data.models.ROMImage
+import com.zeal.app.data.repository.CatalogRepository
+import com.zeal.app.data.repository.DownloadManager
 import com.zeal.app.data.repository.PickedFile
 import com.zeal.app.data.repository.ROMRepository
+import com.zeal.app.domain.DownloadItem
+import com.zeal.app.domain.DownloadJobState
 import com.zeal.app.domain.GsiManifest
 import com.zeal.app.domain.GsiManifestParser
 import com.zeal.app.domain.ProvisionProgress
+import com.zeal.app.domain.WaydroidRelease
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
 import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,11 +29,30 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class ROMsUiState(
-    val roms: List<ROMImage> = emptyList(),
-    val downloadProgress: Map<String, DownloadProgress> = emptyMap(),
-    val isLoading: Boolean = true,
+enum class BrowserDownloadState {
+    NOT_DOWNLOADED,
+    DOWNLOADING,
+    PAUSED,
+    INSTALLING,
+    FAILED,
+    INSTALLED,
+}
+
+data class BrowserReleaseUi(
+    val release: WaydroidRelease,
+    val installedRom: ROMImage? = null,
+    val state: BrowserDownloadState = BrowserDownloadState.NOT_DOWNLOADED,
+    val fraction: Float = 0f,
+    val message: String = "",
     val error: String? = null,
+)
+
+data class ROMsUiState(
+    val releases: List<BrowserReleaseUi> = emptyList(),
+    val yourImages: List<ROMImage> = emptyList(),
+    val isLoading: Boolean = true,
+    val loadError: String? = null,
+    val autoVendor: Boolean = true,
 )
 
 // The dialog that imports a system.img. removeOriginals is null until the user picks, as either answer has a cost.
@@ -36,6 +61,7 @@ data class RawImportUiState(
     val system: PickedFile? = null,
     val vendor: PickedFile? = null,
     val removeOriginals: Boolean? = null,
+    val autoVendor: Boolean = true,
     val progress: ProvisionProgress? = null,
     val error: String? = null,
 ) {
@@ -53,6 +79,7 @@ data class GsiImportUiState(
     val apiLevel: String = "",
     val abis: String = "arm64-v8a",
     val description: String = "",
+    val autoVendor: Boolean = true,
     val progress: ProvisionProgress? = null,
     val error: String? = null,
 ) {
@@ -61,37 +88,199 @@ data class GsiImportUiState(
 }
 
 @HiltViewModel
-class ROMsViewModel @Inject constructor(private val romRepo: ROMRepository) : ViewModel() {
+class ROMsViewModel @Inject constructor(
+    private val romRepo: ROMRepository,
+    private val catalogRepository: CatalogRepository,
+    private val downloadManager: DownloadManager,
+) : ViewModel() {
+    private data class InstallPhase(
+        val releaseId: String,
+        val message: String,
+        val fraction: Float? = null,
+        val paused: Boolean = false,
+        val error: String? = null,
+        val running: Boolean = true,
+    )
+
+    private data class BrowserStatus(
+        val loading: Boolean = true,
+        val error: String? = null,
+        val autoVendor: Boolean = true,
+        val phase: InstallPhase? = null,
+    )
+
+    private val _releases = MutableStateFlow<List<WaydroidRelease>>(emptyList())
+    private val _status = MutableStateFlow(BrowserStatus())
+
     private val _importError = MutableStateFlow<String?>(null)
     val importError: StateFlow<String?> = _importError.asStateFlow()
 
-    // No grace period on uiState: sources are already-cached hot flows, so a rebuild on resubscribe is cheap
     val uiState: StateFlow<ROMsUiState> = combine(
+        _releases,
         romRepo.roms,
-        romRepo.downloadProgress,
-    ) { roms, progress ->
-        ROMsUiState(roms = roms, downloadProgress = progress, isLoading = false)
+        downloadManager.items,
+        _status,
+    ) { releases, roms, items, status ->
+        val local = roms.filter { it.isLocal }
+        val browser = releases.map { release ->
+            val installed = local.firstOrNull { rom ->
+                rom.description.contains("[system-sha256=${release.system.sha256}]") &&
+                    rom.localPath?.let { File(it).isFile } == true
+            }
+            val phase = status.phase?.takeIf { it.releaseId == release.id }
+            val systemItem = items.firstOrNull { it.id == CatalogRepository.systemItemId(release) }
+            val vendorItem = items.firstOrNull { it.id == CatalogRepository.vendorItemId(release) }
+            val pairItems = listOfNotNull(systemItem, vendorItem)
+            val fullBytes = release.system.sizeBytes + release.vendor.sizeBytes
+            val sysDone = if (release.system.sizeBytes > 0) {
+                (systemItem?.bytesDone ?: 0L).coerceAtMost(release.system.sizeBytes)
+            } else {
+                systemItem?.bytesDone ?: 0L
+            }
+            val venDone = if (release.vendor.sizeBytes > 0) {
+                (vendorItem?.bytesDone ?: 0L).coerceAtMost(release.vendor.sizeBytes)
+            } else {
+                vendorItem?.bytesDone ?: 0L
+            }
+            val transferFraction = CatalogRepository.downloadFraction(sysDone, venDone, fullBytes)
+            val failedItem = pairItems.firstOrNull { it.state == DownloadJobState.FAILED }
+            val error = if (installed == null) phase?.error ?: failedItem?.error else null
+            val state = when {
+                installed != null -> BrowserDownloadState.INSTALLED
+                phase?.error != null -> BrowserDownloadState.FAILED
+                pairItems.any { it.state == DownloadJobState.PAUSED } -> BrowserDownloadState.PAUSED
+                pairItems.any { it.state == DownloadJobState.DOWNLOADING || it.state == DownloadJobState.QUEUED } ->
+                    BrowserDownloadState.DOWNLOADING
+                phase?.running == true -> BrowserDownloadState.INSTALLING
+                failedItem != null -> BrowserDownloadState.FAILED
+                else -> BrowserDownloadState.NOT_DOWNLOADED
+            }
+            val message = when (state) {
+                BrowserDownloadState.INSTALLED -> "Installed and ready."
+                BrowserDownloadState.DOWNLOADING -> phase?.message ?: "Downloading system and vendor images…"
+                BrowserDownloadState.PAUSED -> phase?.message ?: "Paused. Tap Resume to continue."
+                BrowserDownloadState.INSTALLING -> phase?.message ?: "Checking and packing the .vrom…"
+                BrowserDownloadState.FAILED -> error ?: "Download failed."
+                BrowserDownloadState.NOT_DOWNLOADED -> ""
+            }
+            val fraction = when (state) {
+                BrowserDownloadState.INSTALLED -> 1f
+                BrowserDownloadState.DOWNLOADING, BrowserDownloadState.PAUSED ->
+                    phase?.fraction?.takeIf { it > transferFraction } ?: transferFraction
+                BrowserDownloadState.INSTALLING -> phase?.fraction ?: CatalogRepository.DOWNLOAD_SHARE
+                else -> 0f
+            }
+            BrowserReleaseUi(
+                release = release,
+                installedRom = installed,
+                state = state,
+                fraction = fraction.coerceIn(0f, 1f),
+                message = message,
+                error = error,
+            )
+        }
+        val installedTags = releases.map { "[system-sha256=${it.system.sha256}]" }
+        ROMsUiState(
+            releases = browser,
+            yourImages = local.filter { rom -> installedTags.none { rom.description.contains(it) } },
+            isLoading = status.loading,
+            loadError = status.error,
+            autoVendor = status.autoVendor,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(),
         initialValue = ROMsUiState(),
     )
 
+    private var installJob: Job? = null
+
     init {
-        fetchManifest()
+        refresh()
     }
 
-    fun fetchManifest() {
+    fun refresh() {
         viewModelScope.launch {
-            romRepo.fetchManifest()
+            _status.update { it.copy(loading = true, error = null) }
+            catalogRepository.fetchReleases().onSuccess { list ->
+                _releases.value = list
+                _status.update { it.copy(loading = false, error = null) }
+            }.onFailure { error ->
+                _status.update {
+                    it.copy(
+                        loading = false,
+                        error = error.message ?: "Could not load the official Waydroid manifests.",
+                    )
+                }
+            }
         }
     }
 
-    fun download(rom: ROMImage) {
-        viewModelScope.launch {
-            romRepo.download(rom, onProgress = {}).onFailure { e ->
-                _importError.value = e.message ?: "Could not download ${rom.displayName}"
+    fun setAutoVendor(value: Boolean) = _status.update { it.copy(autoVendor = value) }
+
+    fun download(release: WaydroidRelease) {
+        if (installJob?.isActive == true) return
+        val includeVendor = _status.value.autoVendor
+        _status.update {
+            it.copy(phase = InstallPhase(release.id, "Checking the official Waydroid image pair…"))
+        }
+        val started = viewModelScope.launch {
+            try {
+                catalogRepository.installRelease(release, includeVendor) { update ->
+                    _status.update { state ->
+                        val phase = state.phase
+                        if (phase?.releaseId != release.id) return@update state
+                        state.copy(
+                            phase = phase.copy(
+                                message = update.message,
+                                fraction = update.fraction,
+                                paused = update.paused,
+                            ),
+                        )
+                    }
+                }.onSuccess { rom ->
+                    _status.update { if (it.phase?.releaseId == release.id) it.copy(phase = null) else it }
+                    _importError.value = "${rom.displayName} is ready. Open it to create an instance."
+                }.onFailure { error ->
+                    val message = error.message ?: "Could not install ${release.title}."
+                    _status.update { state ->
+                        if (state.phase?.releaseId != release.id) return@update state
+                        state.copy(phase = InstallPhase(release.id, message, error = message, running = false))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
             }
+        }
+        installJob = started
+        started.invokeOnCompletion { if (installJob === started) installJob = null }
+    }
+
+    fun pause(release: WaydroidRelease) {
+        catalogRepository.pauseRelease(release)
+        _status.update { state ->
+            val phase = state.phase
+            if (phase?.releaseId == release.id) {
+                state.copy(phase = phase.copy(message = "Paused. Tap Resume to continue.", paused = true))
+            } else {
+                state
+            }
+        }
+    }
+
+    fun resume(release: WaydroidRelease) {
+        if (installJob?.isActive == true) {
+            catalogRepository.resumeRelease(release)
+            _status.update { state ->
+                val phase = state.phase
+                if (phase?.releaseId == release.id) {
+                    state.copy(phase = phase.copy(message = "Resuming download…", paused = false))
+                } else {
+                    state
+                }
+            }
+        } else {
+            download(release)
         }
     }
 
@@ -141,6 +330,8 @@ class ROMsViewModel @Inject constructor(private val romRepo: ROMRepository) : Vi
 
     fun setRemoveOriginals(remove: Boolean) = _rawImport.update { it.copy(removeOriginals = remove) }
 
+    fun setRawAutoVendor(value: Boolean) = _rawImport.update { it.copy(autoVendor = value) }
+
     fun startRawImport() {
         val request = _rawImport.value
         val system = request.system ?: return
@@ -148,7 +339,12 @@ class ROMsViewModel @Inject constructor(private val romRepo: ROMRepository) : Vi
         if (request.progress != null) return
         _rawImport.update { it.copy(progress = ProvisionProgress(0f, "Checking ${system.name}"), error = null) }
         rawImportJob = viewModelScope.launch {
-            val result = romRepo.importRawImages(system, request.vendor, removeOriginals) { progress ->
+            val result = romRepo.importRawImages(
+                system = system,
+                vendor = request.vendor,
+                removeOriginals = removeOriginals,
+                alsoDownloadVendor = request.autoVendor,
+            ) { progress ->
                 _rawImport.update { if (it.progress == null) it else it.copy(progress = progress) }
             }
             result.onSuccess {
@@ -232,6 +428,8 @@ class ROMsViewModel @Inject constructor(private val romRepo: ROMRepository) : Vi
 
     fun setGsiDescription(value: String) = _gsiImport.update { it.copy(description = value, error = null) }
 
+    fun setGsiAutoVendor(value: Boolean) = _gsiImport.update { it.copy(autoVendor = value) }
+
     fun startGsiImport() {
         val state = _gsiImport.value
         val system = state.system ?: return
@@ -254,7 +452,12 @@ class ROMsViewModel @Inject constructor(private val romRepo: ROMRepository) : Vi
         }
         _gsiImport.update { it.copy(progress = ProvisionProgress(0f, "Checking ${system.name}"), error = null) }
         gsiImportJob = viewModelScope.launch {
-            val result = romRepo.importGsiBox(manifest, system, state.vendor) { progress ->
+            val result = romRepo.importGsiBox(
+                manifest = manifest,
+                system = system,
+                vendor = state.vendor,
+                alsoDownloadVendor = state.autoVendor,
+            ) { progress ->
                 _gsiImport.update { if (it.progress == null) it else it.copy(progress = progress) }
             }
             result.onSuccess { rom ->

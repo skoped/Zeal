@@ -1,7 +1,10 @@
 package com.zeal.app.ui.screens
 
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.zeal.app.BuildConfig
 import com.zeal.app.R
@@ -23,6 +27,10 @@ import com.zeal.app.data.models.ScreenFit
 import com.zeal.app.shizuku.ShizukuStatus
 import com.zeal.app.ui.components.StorageSizePicker
 import com.zeal.app.ui.components.rememberMaxStorageMb
+import com.zeal.app.ui.theme.ZealCardShape
+import com.zeal.app.ui.theme.ZealDialogShape
+import com.zeal.app.ui.theme.ZealPillShape
+import com.zeal.app.ui.theme.ZealTopBar
 import com.zeal.app.ui.viewmodel.ProbeState
 
 data class AppSettings(
@@ -59,13 +67,12 @@ fun SettingsScreen(
     val maxStorageMb = rememberMaxStorageMb()
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Settings") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                )
+            ZealTopBar(
+                title = "Settings",
+                subtitle = "Appearance, defaults and limits",
             )
         },
+        containerColor = MaterialTheme.colorScheme.background,
         modifier = modifier
     ) { innerPadding ->
         Column(
@@ -73,7 +80,7 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp)
+                .padding(top = 4.dp, bottom = 32.dp)
         ) {
             SettingsSection(title = "Appearance") {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -229,7 +236,7 @@ fun SettingsScreen(
                 )
                 NavigateSettingsItem(
                     icon = Icons.Outlined.Info,
-                    title = "About Wayondroid",
+                    title = "About Zeal",
                     subtitle = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                     onClick = onAboutClick,
                 )
@@ -240,20 +247,45 @@ fun SettingsScreen(
 
 @Composable
 fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
-        )
+    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                modifier = Modifier.size(width = 18.dp, height = 3.dp),
+                shape = ZealPillShape,
+                color = MaterialTheme.colorScheme.primary,
+                content = {},
+            )
+            Text(
+                text = title.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         Surface(
-            shape = MaterialTheme.shapes.large,
+            shape = ZealCardShape,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            tonalElevation = 1.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(content = content)
+        }
+    }
+}
+
+@Composable
+private fun SettingsIcon(icon: ImageVector) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f),
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.size(40.dp),
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -269,13 +301,7 @@ fun SwitchSettingsItem(icon: ImageVector, title: String, subtitle: String, check
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
-        leadingContent = {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
+        leadingContent = { SettingsIcon(icon) },
         trailingContent = {
             Switch(checked = checked, onCheckedChange = onCheckedChange)
         },
@@ -299,7 +325,7 @@ fun SliderSettingsItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            SettingsIcon(icon)
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge)
                 Text(
@@ -323,7 +349,7 @@ fun SliderSettingsItem(
 fun StorageSettingsItem(icon: ImageVector, title: String, valueMb: Int, maxMb: Int, onValueChange: (Int) -> Unit) {
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            SettingsIcon(icon)
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge)
                 Text(
@@ -357,15 +383,15 @@ fun <T> ChoiceSettingsItem(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
-        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        leadingContent = { SettingsIcon(icon) },
         modifier = Modifier.clickable { open = true },
     )
     if (open) {
         AlertDialog(
             onDismissRequest = { open = false },
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = ZealDialogShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text(title) },
+            title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
             text = {
                 Column {
                     options.forEach { option ->
@@ -409,9 +435,7 @@ fun InfoSettingsItem(icon: ImageVector, title: String, subtitle: String) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
-        leadingContent = {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        },
+        leadingContent = { SettingsIcon(icon) },
     )
 }
 
@@ -426,9 +450,7 @@ fun NavigateSettingsItem(icon: ImageVector, title: String, subtitle: String, onC
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
-        leadingContent = {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        },
+        leadingContent = { SettingsIcon(icon) },
         trailingContent = {
             Icon(
                 Icons.Outlined.KeyboardArrowRight,

@@ -8,7 +8,11 @@ import android.provider.OpenableColumns
 import com.zeal.app.data.models.DownloadProgress
 import com.zeal.app.data.models.ROMDownloadState
 import com.zeal.app.data.models.ROMImage
+import com.zeal.app.domain.CatalogArchive
+import com.zeal.app.domain.DownloadMirrors
 import com.zeal.app.domain.GsiBoxImporter
+import com.zeal.app.domain.OtaManifest
+import com.zeal.app.domain.WaydroidOta
 import com.zeal.app.domain.GsiManifest
 import com.zeal.app.domain.GsiManifestParser
 import com.zeal.app.domain.ImageSource
@@ -16,6 +20,7 @@ import com.zeal.app.domain.ProvisionProgress
 import com.zeal.app.domain.RawRomStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
@@ -58,31 +63,38 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
     private val _downloadProgress = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
     val downloadProgress: Flow<Map<String, DownloadProgress>> = _downloadProgress.asStateFlow()
 
+    // The old anYemu manifest host is gone. The ROMs tab now reads the official Waydroid OTA
+    // manifests directly, so there is no remote manifest list to cache here.
     suspend fun fetchManifest(): Result<List<ROMImage>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val request = Request.Builder().url(MANIFEST_URL).build()
-            val body = httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) error("HTTP ${response.code}")
-                response.body.string()
-            }
-            val manifest = json.decodeFromString<ROMManifest>(body)
-            val enriched = manifest.roms.map { rom ->
-                val localFile = File(romsDir, "${rom.id}.vrom")
-                val present = localFile.exists()
-                val valid = present && verifyFile(localFile, rom.sha256)
-                rom.copy(
-                    localPath = if (present) localFile.absolutePath else null,
-                    isDownloaded = valid,
-                    downloadState = when {
-                        valid -> ROMDownloadState.READY
-                        present -> ROMDownloadState.CORRUPTED
-                        else -> ROMDownloadState.NOT_DOWNLOADED
-                    },
-                )
-            }
-            _manifestRoms.value = enriched
-            enriched
+        _manifestRoms.value = emptyList()
+        Result.success(emptyList())
+    }
+
+    /** Finds an installed Waydroid box by the system image SHA-256 tag written at install time. */
+    fun installedWaydroid(systemSha256: String): ROMImage? = _localRoms.value.firstOrNull { rom ->
+        rom.description.contains("[system-sha256=$systemSha256]") && rom.localPath?.let { File(it).isFile } == true
+    }
+
+    /** Downloads the newest MAINLINE arm64 vendor zip through DownloadManager and returns the verified file. */
+    private suspend fun downloadWaydroidVendor(onProgress: (ProvisionProgress) -> Unit): File {
+        val request = Request.Builder().url(WaydroidOta.VENDOR_OTA_URL).header("User-Agent", "Zeal").build()
+        val body = httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("Vendor manifest HTTP ${response.code}")
+            response.body.string()
         }
+        val meta = OtaManifest.parse(body)
+        val dest = File(context.filesDir, "waydroid-downloads/vendor-mainline.zip").apply { parentFile?.mkdirs() }
+        onProgress(ProvisionProgress(0f, "Downloading matching Waydroid vendor image…"))
+        val id = downloadManager.enqueue(
+            id = "waydroid-mainline-vendor",
+            title = "Waydroid MAINLINE vendor image",
+            kind = "vendor image",
+            urls = DownloadMirrors.candidates(meta.url),
+            dest = dest,
+            sha256 = meta.sha256,
+            expectedSize = meta.sizeBytes,
+        )
+        return downloadManager.await(id).getOrThrow()
     }
 
     // Every ROM download goes through the DownloadManager, which reuses ResumableDownloader.
@@ -159,13 +171,24 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
         system: PickedFile,
         vendor: PickedFile?,
         removeOriginals: Boolean,
+        alsoDownloadVendor: Boolean = true,
         onProgress: (ProvisionProgress) -> Unit,
     ): Result<RawImportResult> = withContext(Dispatchers.IO) {
+        val tempDir = File(context.cacheDir, "raw-vendor-${UUID.randomUUID()}").apply { mkdirs() }
         try {
+            val vendorSource = when {
+                vendor != null -> source(vendor)
+                alsoDownloadVendor -> {
+                    val zip = downloadWaydroidVendor(onProgress)
+                    val extracted = CatalogArchive.extractImage(zip, File(tempDir, "vendor.img"))
+                    ImageSource("vendor.img", extracted.size) { FileInputStream(extracted.file) }
+                }
+                else -> null
+            }
             val stored = rawRoms.import(
                 id = "local-${UUID.randomUUID()}",
                 system = source(system),
-                vendor = vendor?.let { source(it) },
+                vendor = vendorSource,
                 onProgress = onProgress,
                 checkCancelled = { ensureActive() },
             )
@@ -203,6 +226,8 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
             throw e
         } catch (e: Exception) {
             Result.failure(e)
+        } finally {
+            tempDir.deleteRecursively()
         }
     }
 
@@ -230,6 +255,7 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
         manifest: GsiManifest,
         system: PickedFile,
         vendor: PickedFile?,
+        alsoDownloadVendor: Boolean = true,
         onProgress: (ProvisionProgress) -> Unit,
     ): Result<ROMImage> = withContext(Dispatchers.IO) {
         val cleaned = try {
@@ -241,10 +267,18 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
         val out = File(romsDir, "$id.vrom")
         val tmpDir = File(romsDir, ".$id.importing")
         try {
+            val vendorSource = when {
+                vendor != null -> source(vendor)
+                alsoDownloadVendor -> {
+                    val zip = downloadWaydroidVendor(onProgress)
+                    ImageSource("vendor-mainline.zip", zip.length()) { FileInputStream(zip) }
+                }
+                else -> null
+            }
             gsiImporter.import(
                 manifest = cleaned,
                 system = source(system),
-                vendor = vendor?.let { source(it) },
+                vendor = vendorSource,
                 output = out,
                 tempDir = tmpDir,
                 freeBytes = StatFs(romsDir.path).availableBytes,
