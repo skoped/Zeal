@@ -65,6 +65,7 @@ if [ $init = 1 ]; then
   # A daemon that outlives its parent, like the zygotes
   (sh -c 'echo $$ > "$1/../orphan.pid"; exec sleep 1000' sh "$run" &)
   if [ -e "$run/../init-crash" ]; then sleep 0.3; exit 3; fi
+  if [ -e "$run/../init-signal" ]; then sleep 0.3; echo "fake kmsg crash line" > "$run/../rootfs/dev/kmsg"; kill -11 $$; exit 139; fi
   sleep 0.5
   echo 1 > "$run/boot_completed"
   exec sleep 1000
@@ -426,9 +427,26 @@ def main():
     check(ok, "restart: " + text)
     ev = h.wait_state(name, "error")
     check(ev is not None and "init exited with 3" in ev[3], "init crash reported: " + str(ev))
+    ok, text = h.call("diag", name)
+    check(ok and "Init exit: code=3" in text, "diag keeps init exit code: " + text[-400:])
+    fail_log = os.path.join(W, "logs/failure.log")
+    check(os.path.exists(fail_log) and "init.log" in read(fail_log), "failure.log saved with init output")
     check(os.path.exists(marker), "no second extraction")
     check(read(os.path.join(R, "system/etc/init/vold.rc")).count("libvine_vold_shim") == 1, "vold.rc patched once")
     os.unlink(os.path.join(W, "init-crash"))
+
+    print("[init SIGSEGV, failure snapshot]")
+    open(os.path.join(W, "init-signal"), "w").write("")
+    ok, text = h.call("start", name, inst)
+    check(ok, "signal restart: " + text)
+    ev = h.wait_state(name, "error")
+    check(ev is not None and "139" in ev[3] and "SIGSEGV" in ev[3], "SIGSEGV reported: " + str(ev))
+    ok, text = h.call("diag", name)
+    check(ok and "Init exit: code=139 signal=11 (SIGSEGV)" in text, "diag keeps signal number: " + text[-400:])
+    check("fake kmsg crash line" in text, "diag keeps kernel messages: " + text[-400:])
+    check("fake kmsg crash line" in read(os.path.join(W, "logs/failed-kmsg.log")), "failed kmsg saved")
+    check("fake kmsg crash line" in read(fail_log), "failure.log saved kmsg")
+    os.unlink(os.path.join(W, "init-signal"))
 
     print("[64-bit audio HAL kept]")
     name64 = "fedcba98-4567-89ef-0123-456789abcdef"

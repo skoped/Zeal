@@ -69,6 +69,7 @@ fun InstanceDetailScreen(
     var showDiagnostics by remember { mutableStateOf(false) }
     var showGsiDiagnostics by remember { mutableStateOf(false) }
     var copiedGsiLog by remember { mutableStateOf(false) }
+    var copiedLog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
 
@@ -253,12 +254,20 @@ fun InstanceDetailScreen(
 
             TextButton(onClick = {
                 showDiagnostics = !showDiagnostics
+                copiedLog = false
                 if (showDiagnostics) vm.refreshDiagnostics()
             }) {
                 Text(if (showDiagnostics) "Hide diagnostics" else "Show diagnostics")
             }
 
             if (showDiagnostics) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(onClick = {
+                        clipboard.setText(AnnotatedString(uiState.diagnostics))
+                        copiedLog = true
+                    }) { Text(if (copiedLog) "Copied" else "Copy log") }
+                    TextButton(onClick = { vm.refreshDiagnostics() }) { Text("Refresh") }
+                }
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = ZealCardShape,

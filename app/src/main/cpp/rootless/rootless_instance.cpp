@@ -32,6 +32,21 @@ namespace {
 const char* const kStateNames[] = {"stopped", "booting", "running", "error", "paused"};
 const int64_t kBinderdStartMs = 10000;
 
+const char* signal_name(int sig) {
+    switch (sig) {
+    case SIGSEGV: return "SIGSEGV";
+    case SIGABRT: return "SIGABRT";
+    case SIGBUS: return "SIGBUS";
+    case SIGILL: return "SIGILL";
+    case SIGFPE: return "SIGFPE";
+    case SIGKILL: return "SIGKILL";
+    case SIGTERM: return "SIGTERM";
+    case SIGTRAP: return "SIGTRAP";
+    case SIGSYS: return "SIGSYS";
+    default: return "signal";
+    }
+}
+
 // Android's default PATH (init sets it, init.environ.rc does not)
 const char* const kGuestPath =
     "/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/system_ext/bin:/system/bin:/system/xbin:"
@@ -191,8 +206,10 @@ void kill_own_tree() {
         int st = 0;
         for (pid_t w; (w = waitpid(-1, &st, WNOHANG)) > 0;) {
             if (w != init) continue;
-            const int code = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
-            fprintf(stderr, "--- init exited: %d\n", code);
+            const int sig = WIFSIGNALED(st) ? WTERMSIG(st) : 0;
+            const int code = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + sig;
+            if (sig) fprintf(stderr, "--- init exited: %d (signal %d %s)\n", code, sig, signal_name(sig));
+            else fprintf(stderr, "--- init exited: %d\n", code);
             kill_own_tree();
             _exit(code);
         }
@@ -404,6 +421,10 @@ bool Instance::start(std::string* error) {
     }
     error_.clear();
     booted_ = false;
+    init_exit_code_ = -1;
+    init_signal_ = 0;
+    unlink((layout_.logs + "/failure.log").c_str());
+    unlink((layout_.logs + "/failed-kmsg.log").c_str());
     const std::string log_path = layout_.logs + "/prepare.log";
     const int log = open_log(log_path, true);
     prep_pid_ = fork();
@@ -616,9 +637,11 @@ void Instance::poll() {
     }
     if (exited(keeper_pid_, &code)) {
         keeper_pid_ = -1;
+        init_exit_code_ = code;
+        init_signal_ = code > 128 ? code - 128 : 0;
         if (code == 139) {
-            return fail("Stage failed (init): Android's first process crashed with SIGSEGV (exit 139). "
-                        "Open GSI diagnostics and send the full log to the developer.");
+            return fail("Stage failed (init): Android's first process crashed with SIGSEGV (exit 139, signal 11). "
+                        "Open diagnostics and copy the full log for the developer.");
         }
         if (code == 88 || code == 86) {
             return fail("Stage failed (init): this phone blocks the app runtime setup Zeal needs (exit " +
@@ -822,6 +845,11 @@ void Instance::fail(const std::string& why) {
     teardown();
     error_ = why;
     state_ = State::Error;
+    // Keep the failure report under logs/ before the app frees rootfs (which
+    // holds the guest's /dev/kmsg). The helper keeps this file until next start.
+    write_file(layout_.logs + "/failure.log", diagnostics());
+    if (auto kmsg = read_file_prefix(layout_.rootfs + "/dev/kmsg", 1u << 20); kmsg && !kmsg->empty())
+        write_file(layout_.logs + "/failed-kmsg.log", *kmsg);
 }
 
 void Instance::teardown() {
@@ -1030,15 +1058,30 @@ bool Instance::send_input(const std::string& line) {
 std::string Instance::diagnostics() const {
     std::string out = std::string("Engine: rootless (tawcroot)\nState: ") + state_name(state_) + (booted_ ? ", booted" : "") + "\n";
     if (!error_.empty()) out += "Error: " + error_ + "\n";
+    if (init_exit_code_ >= 0) {
+        out += "Init exit: code=" + std::to_string(init_exit_code_);
+        if (init_signal_ > 0)
+            out += " signal=" + std::to_string(init_signal_) + " (" + signal_name(init_signal_) + ")";
+        out += "\n";
+    }
     out += "Instance: " + layout_.work + "\n";
     const std::pair<const char*, size_t> logs[] = {
-        {"prepare.log", 5}, {"init.log", 30}, {"binderd.log", 10}, {"vine_wl.log", 10}, {"vine_pulse.log", 5}, {"vine_camera.log", 5}, {"vine_kumquat.log", 10}};
+        {"prepare.log", 20}, {"init.log", 160}, {"binderd.log", 30}, {"vine_wl.log", 20}, {"vine_pulse.log", 10}, {"vine_camera.log", 10}, {"vine_kumquat.log", 20}};
     for (const auto& [name, lines] : logs) {
         const std::string t = tail_file(layout_.logs + "/" + name, lines);
-        if (!t.empty()) out += std::string("\n--- ") + name + "\n" + t;
+        if (t.empty()) continue;
+        out += std::string("\n--- ") + name;
+        if (strcmp(name, "init.log") == 0) out += " (init output, last lines)";
+        out += "\n" + t;
     }
-    const std::string kmsg = tail_file(layout_.rootfs + "/dev/kmsg", 40);
-    if (!kmsg.empty()) out += "\n--- kmsg\n" + kmsg;
+    std::string kmsg = tail_file(layout_.rootfs + "/dev/kmsg", 120);
+    if (!kmsg.empty()) out += "\n--- kmsg (guest, last 120 lines)\n" + kmsg;
+    else {
+        kmsg = tail_file(layout_.logs + "/failed-kmsg.log", 120);
+        if (!kmsg.empty()) out += "\n--- kmsg (saved failed boot, last 120 lines)\n" + kmsg;
+    }
+    const std::string last_kmsg = tail_file(layout_.logs + "/last_kmsg.log", 80);
+    if (!last_kmsg.empty()) out += "\n--- last_kmsg.log (previous boot)\n" + last_kmsg;
     if (booted_ && state_ == State::Running) {
         const ExecResult r = exec({"logcat", "-d", "-t", "80", "-v", "brief"}, 8000);
         if (!r.output.empty()) out += "\n--- logcat\n" + r.output;

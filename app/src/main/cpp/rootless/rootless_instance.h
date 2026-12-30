@@ -98,6 +98,8 @@ private:
     pid_t prep_pid_ = -1, binderd_pid_ = -1, wl_pid_ = -1, pulse_pid_ = -1, camera_pid_ = -1, kumquat_pid_ = -1, keeper_pid_ = -1, init_pid_ = -1;
     std::vector<pid_t> detached_;
     int input_fd_ = -1;
+    int init_exit_code_ = -1;
+    int init_signal_ = 0;
     std::string lock_path_;
     bool lock_held_ = false;
 };

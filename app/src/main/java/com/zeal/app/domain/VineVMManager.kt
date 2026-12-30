@@ -434,6 +434,16 @@ class VineVMManager @Inject constructor(
             val reply = engine.request("diag", instanceId)
             if (reply.ok) return errorLine + hostLine + reply.payload
         }
+        // The helper may be gone after a crash or app restart; the native side
+        // writes logs/failure.log for every failed boot before rootfs is freed.
+        val instance = instanceRepo.getById(instanceId)
+        val saved = instance?.let { File(it.storagePath, "rootless/logs/failure.log") }
+            ?.takeIf { it.isFile }
+            ?.let { runCatching { it.readText() }.getOrNull() }
+            .orEmpty()
+        if (saved.isNotBlank()) {
+            return errorLine + hostLine + "Saved failure report (rootless/logs/failure.log):\n" + saved + "\n" + deviceReport()
+        }
         return errorLine + hostLine + deviceReport()
     }
 

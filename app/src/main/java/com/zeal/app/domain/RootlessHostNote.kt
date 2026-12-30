@@ -7,15 +7,15 @@ object RootlessHostNote {
     const val NOTE_BOTH =
         "This phone blocks unprivileged namespaces (unshare EPERM) and has no binderfs; " +
             "this is normal for an app, Zeal emulates both without root, " +
-            "so no setting or root is needed and this is not why boot stopped."
+            "so no setting or root is needed."
     const val NOTE_UNSHARE =
         "This phone blocks unprivileged namespaces (unshare EPERM); " +
             "this is normal for an app, Zeal emulates them without root, " +
-            "so no setting or root is needed and this is not why boot stopped."
+            "so no setting or root is needed."
     const val NOTE_BINDERFS =
         "This phone has no binderfs; this is normal for an app, " +
             "Zeal emulates binder in userspace without root, " +
-            "so no setting or root is needed and this is not why boot stopped."
+            "so no setting or root is needed."
 
     data class Probe(val unshareOk: Boolean, val unshareErrno: Int, val binderfs: Boolean)
 
