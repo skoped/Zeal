@@ -60,6 +60,8 @@ data class GsiDownloadUi(
 
 data class ROMsUiState(
     val releases: List<BrowserReleaseUi> = emptyList(),
+    val webosReleases: List<BrowserReleaseUi> = emptyList(),
+    val webosLoadError: String? = null,
     val yourImages: List<ROMImage> = emptyList(),
     val gsiDownloads: Map<String, GsiDownloadUi> = emptyMap(),
     val isLoading: Boolean = true,
@@ -120,6 +122,8 @@ class ROMsViewModel @Inject constructor(
         val error: String? = null,
         val autoVendor: Boolean = true,
         val phase: InstallPhase? = null,
+        val webosReleases: List<WaydroidRelease> = emptyList(),
+        val webosError: String? = null,
     )
 
     private val _releases = MutableStateFlow<List<WaydroidRelease>>(emptyList())
@@ -135,7 +139,8 @@ class ROMsViewModel @Inject constructor(
         _status,
     ) { releases, roms, items, status ->
         val local = roms.filter { it.isLocal }
-        val browser = releases.map { release ->
+        val allReleases = releases + status.webosReleases
+        val browserAll = allReleases.map { release ->
             val installed = local.firstOrNull { rom ->
                 rom.description.contains("[system-sha256=${release.system.sha256}]") &&
                     rom.localPath?.let { File(it).isFile } == true
@@ -192,7 +197,9 @@ class ROMsViewModel @Inject constructor(
                 error = error,
             )
         }
-        val installedTags = releases.map { "[system-sha256=${it.system.sha256}]" }
+        val browser = browserAll.filter { it.release.sourceId == "official-mainline" }
+        val webosBrowser = browserAll.filter { it.release.sourceId != "official-mainline" }
+        val installedTags = allReleases.map { "[system-sha256=${it.system.sha256}]" }
         val gsi = com.zeal.app.domain.RomSources.groups
             .flatMap { it.latest + it.older }
             .associate { artifact ->
@@ -223,6 +230,8 @@ class ROMsViewModel @Inject constructor(
             }
         ROMsUiState(
             releases = browser,
+            webosReleases = webosBrowser,
+            webosLoadError = status.webosError,
             yourImages = local.filter { rom -> installedTags.none { rom.description.contains(it) } },
             gsiDownloads = gsi,
             isLoading = status.loading,
@@ -253,6 +262,13 @@ class ROMsViewModel @Inject constructor(
                         loading = false,
                         error = error.message ?: "Could not load the official Waydroid manifests.",
                     )
+                }
+            }
+            catalogRepository.fetchWebosReleases().onSuccess { list ->
+                _status.update { it.copy(webosReleases = list, webosError = null) }
+            }.onFailure { error ->
+                _status.update {
+                    it.copy(webosError = error.message ?: "Could not load the webOS-ports Waydroid images.")
                 }
             }
         }

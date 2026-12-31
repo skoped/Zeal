@@ -27,10 +27,72 @@ class RomSourcesTest {
         // Equal API or one level newer in the same major decade can pair.
         assertThat(RomSourceParser.bootState(33, 33)).isEqualTo(RomBootState.PAIR_ON_PAPER)
         assertThat(RomSourceParser.bootState(34, 33)).isEqualTo(RomBootState.PAIR_ON_PAPER)
-        // Android 16 and 17 GSIs are too far ahead of the API 33 Waydroid vendor.
+        assertThat(RomSourceParser.bootState(37, 37)).isEqualTo(RomBootState.PAIR_ON_PAPER)
+        assertThat(RomSourceParser.bootState(38, 37)).isEqualTo(RomBootState.PAIR_ON_PAPER)
+        // Android 16 GSIs are older than the API 37 vendor and too far above MAINLINE.
+        assertThat(RomSourceParser.bootState(36, 37)).isEqualTo(RomBootState.NEEDS_VENDOR)
         assertThat(RomSourceParser.bootState(36, 33)).isEqualTo(RomBootState.NEEDS_VENDOR)
         assertThat(RomSourceParser.bootState(37, 33)).isEqualTo(RomBootState.NEEDS_VENDOR)
-        assertThat(RomSourceParser.bootNote(37, "Android 17")).contains("Needs a newer Waydroid vendor")
+    }
+
+    @Test
+    fun `new webos vendor channel reports API 37 and is chosen for Android 17`() {
+        assertThat(RomSourceParser.MAINLINE_VENDOR.apiLevel).isEqualTo(33)
+        assertThat(RomSourceParser.WEBOS_VENDOR.apiLevel).isEqualTo(37)
+        assertThat(RomSourceParser.availableVendor(37)).isEqualTo(RomSourceParser.WEBOS_VENDOR)
+        assertThat(RomSourceParser.availableVendor(34)).isEqualTo(RomSourceParser.MAINLINE_VENDOR)
+        assertThat(RomSourceParser.availableVendor(36)).isNull()
+        assertThat(RomSourceParser.bootStateForAvailable(37)).isEqualTo(RomBootState.PAIR_ON_PAPER)
+        assertThat(RomSourceParser.bootStateForAvailable(36)).isEqualTo(RomBootState.NEEDS_VENDOR)
+        assertThat(RomSourceParser.compatibleNote(37, "Android 17"))
+            .contains("API 37")
+            .contains("webOS-ports")
+            .contains("has not tested")
+        assertThat(RomSourceParser.compatibleNote(36, "Android 16"))
+            .contains("Cannot pair")
+            .contains("older than API 37")
+    }
+
+    @Test
+    fun `webos waydroid pair source has real system and vendor metadata`() {
+        val latest = RomSources.webosPairs.first()
+        assertThat(latest.releaseDate).isEqualTo("2026-12-30")
+        assertThat(latest.androidVersion).isEqualTo("17")
+        assertThat(latest.apiLevel).isEqualTo(37)
+        assertThat(latest.vendorApiLevel).isEqualTo(37)
+        assertThat(latest.systemFilename)
+            .isEqualTo("lineage-24.2-20261230-VANILLA-waydroid_arm64_only-system.zip")
+        assertThat(latest.systemSizeBytes).isEqualTo(979428990L)
+        assertThat(latest.systemSha256)
+            .isEqualTo("a392027a986fec54f07190ad29732b0007b2299e889cf63f03b6422817551285")
+        assertThat(latest.vendorFilename)
+            .isEqualTo("lineage-24.2-20261230-waydroid_arm64_only-vendor.zip")
+        assertThat(latest.vendorSizeBytes).isEqualTo(96217267L)
+        assertThat(latest.vendorSha256)
+            .isEqualTo("a994e01ff540608b07499ecd32f494c8f7d2219b1a21b82ed268d548500ea270")
+        assertThat(RomSourceParser.isSha256(latest.systemSha256)).isTrue()
+        assertThat(RomSourceParser.isSha256(latest.vendorSha256)).isTrue()
+        assertThat(RomSourceParser.isDirectAsset(latest.systemUrl)).isTrue()
+        assertThat(RomSourceParser.isDirectAsset(latest.vendorUrl)).isTrue()
+        assertThat(latest.systemUrl.endsWith(latest.systemFilename)).isTrue()
+        assertThat(latest.vendorUrl.endsWith(latest.vendorFilename)).isTrue()
+
+        val r2 = RomSources.webosPairs.last()
+        assertThat(r2.releaseDate).isEqualTo("2026-12-27")
+        assertThat(r2.vendorSha256)
+            .isEqualTo("f5b2c6fb0c60fdf7cb910d2c43e3367a4f5645f17c1a672be0a4b33c2d0eb7f5")
+
+        val releases = WaydroidOta.webosReleases()
+        assertThat(releases).hasSize(2)
+        assertThat(releases.first().title).contains("24.2")
+        assertThat(releases.first().androidVersion).isEqualTo("17")
+        assertThat(releases.first().apiLevel).isEqualTo(37)
+        assertThat(releases.first().vendorApiLevel).isEqualTo(37)
+        assertThat(releases.first().vendorName).contains("webOS-ports")
+        assertThat(releases.first().sourceName).contains("webOS-ports")
+        assertThat(releases.first().vendor.sha256).isEqualTo(latest.vendorSha256)
+        assertThat(releases.first().totalSizeBytes)
+            .isEqualTo(latest.systemSizeBytes + latest.vendorSizeBytes)
     }
 
     @Test
@@ -50,8 +112,11 @@ class RomSourcesTest {
             assertThat(artifact.bootNote).isNotEmpty()
         }
         assertThat(all.any { it.romId == "lineageosgsi" && it.apiLevel == 34 }).isTrue()
-        assertThat(all.filter { it.apiLevel >= 36 }.all { it.bootState != RomBootState.PAIR_ON_PAPER }).isTrue()
+        assertThat(all.filter { it.apiLevel == 37 && it.romId != "mikuui" }.all { it.bootState == RomBootState.PAIR_ON_PAPER }).isTrue()
+        assertThat(all.filter { it.apiLevel == 36 }.all { it.bootState == RomBootState.NEEDS_VENDOR }).isTrue()
         assertThat(all.first { it.romId == "lineageosgsi" }.bootState).isEqualTo(RomBootState.PAIR_ON_PAPER)
         assertThat(all.first { it.romId == "mikuui" }.bootState).isEqualTo(RomBootState.NOT_SYSTEM_IMAGE)
+        assertThat(all.first { it.romId == "crdroid" && it.apiLevel == 37 }.bootNote).contains("webOS-ports")
+        assertThat(all.first { it.romId == "crdroid" && it.apiLevel == 36 }.bootNote).contains("Cannot pair")
     }
 }

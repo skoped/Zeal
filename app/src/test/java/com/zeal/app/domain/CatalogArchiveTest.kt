@@ -195,6 +195,7 @@ class CatalogArchiveTest {
         assertThat(WaydroidOta.androidLevel("21.0")).isEqualTo("14" to 34)
         assertThat(WaydroidOta.androidLevel("22.0")).isEqualTo("15" to 35)
         assertThat(WaydroidOta.androidLevel("23.0")).isEqualTo("16" to 36)
+        assertThat(WaydroidOta.androidLevel("24.2")).isEqualTo("17" to 37)
         assertThat(WaydroidOta.parseVersion("lineage-20.0-20260927-VANILLA-waydroid_arm64_only-system.zip")).isEqualTo("20.0")
         assertThat(WaydroidOta.parseVersion("lineage-19.1-20250101-VANILLA-waydroid_arm64_only-system.zip")).isEqualTo("19.1")
     }

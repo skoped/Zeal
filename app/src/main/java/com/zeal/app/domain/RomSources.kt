@@ -38,9 +38,44 @@ data class RomGroup(
     val older: List<RomArtifact> = emptyList(),
 )
 
+data class WaydroidPairSource(
+    val id: String,
+    val title: String,
+    val version: String,
+    val androidVersion: String,
+    val apiLevel: Int,
+    val releaseDate: String,
+    val sourceName: String,
+    val vendorName: String,
+    val vendorApiLevel: Int,
+    val systemFilename: String,
+    val systemSizeBytes: Long,
+    val systemSha256: String,
+    val systemUrl: String,
+    val vendorFilename: String,
+    val vendorSizeBytes: Long,
+    val vendorSha256: String,
+    val vendorUrl: String,
+)
+
+data class WaydroidVendorChannel(
+    val id: String,
+    val label: String,
+    val apiLevel: Int,
+)
+
 object RomSourceParser {
-    const val CURRENT_VENDOR_API = 33
+    const val MAINLINE_VENDOR_API = 33
+    const val WEBOS_VENDOR_API = 37
+    const val CURRENT_VENDOR_API = MAINLINE_VENDOR_API
     const val CURRENT_VENDOR_LABEL = "Waydroid MAINLINE Android 13 (API 33)"
+    val MAINLINE_VENDOR = WaydroidVendorChannel("mainline", CURRENT_VENDOR_LABEL, MAINLINE_VENDOR_API)
+    val WEBOS_VENDOR = WaydroidVendorChannel(
+        "webos-24.2",
+        "webOS-ports LineageOS 24.2 vendor (Android 17, API 37)",
+        WEBOS_VENDOR_API,
+    )
+    val AVAILABLE_VENDORS = listOf(WEBOS_VENDOR, MAINLINE_VENDOR)
 
     fun variantOf(filename: String): RomVariant {
         val upper = filename.uppercase()
@@ -75,17 +110,26 @@ object RomSourceParser {
         else -> RomBootState.NEEDS_VENDOR
     }
 
-    fun bootNote(apiLevel: Int, androidLabel: String, vendorApi: Int = CURRENT_VENDOR_API): String {
-        val state = bootState(apiLevel, vendorApi)
-        return if (state == RomBootState.PAIR_ON_PAPER) {
-            "GSI API $apiLevel can pair with $CURRENT_VENDOR_LABEL with one level newer (same major). " +
+    /** The available vendor that can pair with this GSI API level, if any. */
+    fun availableVendor(apiLevel: Int): WaydroidVendorChannel? =
+        AVAILABLE_VENDORS.firstOrNull { bootState(apiLevel, it.apiLevel) == RomBootState.PAIR_ON_PAPER }
+
+    fun bootStateForAvailable(apiLevel: Int): RomBootState =
+        if (availableVendor(apiLevel) != null) RomBootState.PAIR_ON_PAPER else RomBootState.NEEDS_VENDOR
+
+    fun compatibleNote(apiLevel: Int, androidLabel: String): String {
+        val vendor = availableVendor(apiLevel)
+        if (vendor != null) {
+            val relation = if (apiLevel == vendor.apiLevel) "the same API" else "one level newer in the same major"
+            return "GSI API $apiLevel can pair with ${vendor.label} with $relation. " +
                 "Zeal has not tested this build. Import the system image manually in the GSI box and test."
-        } else {
-            "Needs a newer Waydroid vendor, cannot boot here yet. " +
-                "$androidLabel is API $apiLevel, but $CURRENT_VENDOR_LABEL is API $vendorApi. " +
-                "GsiPairing only allows equal API or one level newer (for example 33 and 34). " +
-                "Download is for manual import only."
         }
+        val high = AVAILABLE_VENDORS.maxByOrNull { it.apiLevel } ?: WEBOS_VENDOR
+        val low = AVAILABLE_VENDORS.minByOrNull { it.apiLevel } ?: MAINLINE_VENDOR
+        return "Cannot pair with an available Waydroid vendor yet. $androidLabel is API $apiLevel. " +
+            "The newest vendor is ${high.label}; GsiPairing allows equal API or a GSI one level newer " +
+            "(for example 37 and 38, or 33 and 34). API $apiLevel is older than API ${high.apiLevel} " +
+            "and does not match ${low.label}. Download is for manual import only."
     }
 
     fun isSha256(value: String): Boolean = Regex("^[0-9a-f]{64}$").matches(value)
@@ -97,18 +141,49 @@ object RomSourceParser {
 }
 
 object RomSources {
-    private const val NOTE_17 = "Needs a newer Waydroid vendor, cannot boot here yet. " +
-        "Android 17 is API 37, but Waydroid MAINLINE is API 33. GsiPairing allows equal API or one level newer (33/34). " +
-        "Download is for manual import only."
-    private const val NOTE_16 = "Needs a newer Waydroid vendor, cannot boot here yet. " +
-        "Android 16 is API 36, but Waydroid MAINLINE is API 33. GsiPairing allows equal API or one level newer (33/34). " +
-        "Download is for manual import only."
-    private const val NOTE_LINEAGE = "May pair with Waydroid MAINLINE (API 33): GSI API 34 is one level newer in the same major. " +
-        "Zeal has not tested this build. Download, import it manually in the GSI box, then test."
-    private const val NOTE_MIKU = "Not a raw system image. This is a flashable Miku UI zip, not a GSI .img, and Android 17 (API 37) " +
-        "also cannot pair with the Android 13 Waydroid vendor. Download is for manual use only."
-    private const val NOTE_AOSP = "Needs a newer Waydroid vendor, cannot boot here yet. Android 17 QPR2 is API 37, way above Waydroid's API 33. " +
-        "Google's licence limits these GSI builds to app testing. Download is for manual import only."
+    private const val NOTE_MIKU = "Not a raw system image. This is a flashable Miku UI zip, not a GSI .img. " +
+        "Android 17 (API 37) matches the API 37 webOS-ports vendor, but this zip is not a raw system image. Download is for manual use only."
+
+    val webosPairs: List<WaydroidPairSource> = listOf(
+        WaydroidPairSource(
+            id = "waydroid-webos-24.2-20261230",
+            title = "LineageOS 24.2 (webOS-ports)",
+            version = "24.2",
+            androidVersion = "17",
+            apiLevel = 37,
+            releaseDate = "2026-12-30",
+            sourceName = "webOS-ports waydroid-images",
+            vendorName = "webOS-ports 24.2",
+            vendorApiLevel = 37,
+            systemFilename = "lineage-24.2-20261230-VANILLA-waydroid_arm64_only-system.zip",
+            systemSizeBytes = 979428990,
+            systemSha256 = "a392027a986fec54f07190ad29732b0007b2299e889cf63f03b6422817551285",
+            systemUrl = "https://github.com/webOS-ports/waydroid-images/releases/download/lineage-24.2-20261230/lineage-24.2-20261230-VANILLA-waydroid_arm64_only-system.zip",
+            vendorFilename = "lineage-24.2-20261230-waydroid_arm64_only-vendor.zip",
+            vendorSizeBytes = 96217267,
+            vendorSha256 = "a994e01ff540608b07499ecd32f494c8f7d2219b1a21b82ed268d548500ea270",
+            vendorUrl = "https://github.com/webOS-ports/waydroid-images/releases/download/lineage-24.2-20261230/lineage-24.2-20261230-waydroid_arm64_only-vendor.zip",
+        ),
+        WaydroidPairSource(
+            id = "waydroid-webos-24.2-20261227-r2",
+            title = "LineageOS 24.2 (webOS-ports r2)",
+            version = "24.2",
+            androidVersion = "17",
+            apiLevel = 37,
+            releaseDate = "2026-12-27",
+            sourceName = "webOS-ports waydroid-images",
+            vendorName = "webOS-ports 24.2",
+            vendorApiLevel = 37,
+            systemFilename = "lineage-24.2-20261227-r2-VANILLA-waydroid_arm64_only-system.zip",
+            systemSizeBytes = 979361451,
+            systemSha256 = "e7fec148cb33240bbd513646e9c81f3447befc3a69b92b3174821af2a79f3767",
+            systemUrl = "https://github.com/webOS-ports/waydroid-images/releases/download/lineage-24.2-20261227-r2/lineage-24.2-20261227-r2-VANILLA-waydroid_arm64_only-system.zip",
+            vendorFilename = "lineage-24.2-20261227-r2-waydroid_arm64_only-vendor.zip",
+            vendorSizeBytes = 96216150,
+            vendorSha256 = "f5b2c6fb0c60fdf7cb910d2c43e3367a4f5645f17c1a672be0a4b33c2d0eb7f5",
+            vendorUrl = "https://github.com/webOS-ports/waydroid-images/releases/download/lineage-24.2-20261227-r2/lineage-24.2-20261227-r2-waydroid_arm64_only-vendor.zip",
+        ),
+    )
 
     private fun app(
         romId: String,
@@ -124,26 +199,39 @@ object RomSources {
         sha: String,
         url: String,
         source: String,
-        note: String = if (api >= 36) NOTE_17 else NOTE_16,
+        note: String? = null,
         latest: Boolean = true,
-    ) = RomArtifact(
-        id = "$romId-$id",
-        romId = romId,
-        romName = romName,
-        version = version,
-        androidLabel = android,
-        apiLevel = api,
-        releaseDate = date,
-        variant = variant,
-        filename = file,
-        sizeBytes = size,
-        sha256 = sha,
-        url = url,
-        sourceLabel = source,
-        bootState = if (file.endsWith(".zip") && romId == "mikuui") RomBootState.NOT_SYSTEM_IMAGE else RomSourceParser.bootState(api),
-        bootNote = note,
-        latest = latest,
-    )
+    ): RomArtifact {
+        val miku = file.endsWith(".zip") && romId == "mikuui"
+        val aosp = romId == "aosp"
+        val bootState = if (miku) RomBootState.NOT_SYSTEM_IMAGE else RomSourceParser.bootStateForAvailable(api)
+        val bootNote = note ?: if (aosp) {
+            RomSourceParser.compatibleNote(api, android) +
+                " Google's licence limits these GSI builds to app testing. Download is for manual import only."
+        } else if (miku) {
+            NOTE_MIKU
+        } else {
+            RomSourceParser.compatibleNote(api, android)
+        }
+        return RomArtifact(
+            id = "$romId-$id",
+            romId = romId,
+            romName = romName,
+            version = version,
+            androidLabel = android,
+            apiLevel = api,
+            releaseDate = date,
+            variant = variant,
+            filename = file,
+            sizeBytes = size,
+            sha256 = sha,
+            url = url,
+            sourceLabel = source,
+            bootState = bootState,
+            bootNote = bootNote,
+            latest = latest,
+        )
+    }
 
     val groups: List<RomGroup> = listOf(
         RomGroup(
@@ -172,14 +260,14 @@ object RomSources {
                     "crDroid-12.12-GSI_treble_arm64-ab-GAPPS-20260922.img.xz", 1166993320,
                     "a47b6e8396967513cec2618336fa865912319e4d9dac22ca647ee6431661e20d",
                     "https://github.com/Doze-off/crdroid_gsi_treble/releases/download/2026-09-22/crDroid-12.12-GSI_treble_arm64-ab-GAPPS-20260922.img.xz",
-                    "Doze-off/crdroid_gsi_treble · 2026-09-22", note = NOTE_16, latest = false,
+                    "Doze-off/crdroid_gsi_treble · 2026-09-22", latest = false,
                 ),
                 app(
                     "crdroid", "crDroid", "12.12-vanilla", "12.12", "Android 16", 36, "2026-09-22", "VANILLA",
                     "crDroid-12.12-GSI_treble_arm64-ab-VANILLA-20260922.img.xz", 974151100,
                     "b0797c0c93b7fbfbae4cec0e7440fd6f0527abbbc891cc57ac186445d5ef5871",
                     "https://github.com/Doze-off/crdroid_gsi_treble/releases/download/2026-09-22/crDroid-12.12-GSI_treble_arm64-ab-VANILLA-20260922.img.xz",
-                    "Doze-off/crdroid_gsi_treble · 2026-09-22", note = NOTE_16, latest = false,
+                    "Doze-off/crdroid_gsi_treble · 2026-09-22", latest = false,
                 ),
             ),
         ),
@@ -209,14 +297,14 @@ object RomSources {
                     "EvoX-11.11-GSI_treble_arm64-ab-GAPPS-20260920.img.xz", 1537972692,
                     "a538369f62d3f7779a7c9b1cc503f9dc776b50ef114d8e77a87afd96088e70a3",
                     "https://github.com/Doze-off/EvoX_treble/releases/download/2026-09-20/EvoX-11.11-GSI_treble_arm64-ab-GAPPS-20260920.img.xz",
-                    "Doze-off/EvoX_treble · 2026-09-20", note = NOTE_16, latest = false,
+                    "Doze-off/EvoX_treble · 2026-09-20", latest = false,
                 ),
                 app(
                     "evolutionx", "Evolution X", "11.11-vanilla", "11.11", "Android 16", 36, "2026-09-20", "VANILLA",
                     "EvoX-11.11-GSI_treble_arm64-ab-VANILLA-20260920.img.xz", 1160507536,
                     "f3f8bc5a3863ebb40aafff4adcd242df1f30627eded88cb9d1688affd8353705",
                     "https://github.com/Doze-off/EvoX_treble/releases/download/2026-09-20/EvoX-11.11-GSI_treble_arm64-ab-VANILLA-20260920.img.xz",
-                    "Doze-off/EvoX_treble · 2026-09-20", note = NOTE_16, latest = false,
+                    "Doze-off/EvoX_treble · 2026-09-20", latest = false,
                 ),
             ),
         ),
@@ -239,7 +327,7 @@ object RomSources {
                     "Derpfest-16.2-GSI_treble_arm64-ab-GAPPS-Official-20260719.img.xz", 1703385244,
                     "fa3fa6b463a2caeec319d30dacab052e00270e16aafb1ec6edd1906eaaf79ce0",
                     "https://github.com/Doze-off/Derpfest_treble/releases/download/2026-07-19/Derpfest-16.2-GSI_treble_arm64-ab-GAPPS-Official-20260719.img.xz",
-                    "Doze-off/Derpfest_treble · 2026-07-19", note = NOTE_16, latest = false,
+                    "Doze-off/Derpfest_treble · 2026-07-19", latest = false,
                 ),
             ),
         ),
@@ -262,7 +350,7 @@ object RomSources {
                     "PixelOS-16.2-GSI_treble_arm64-ab-20260628.img.xz", 1443102408,
                     "d159c206695722765de147ec59de10c1c2d130e218aa034fb40f4f6fd3727752",
                     "https://github.com/Doze-off/PixelOS_GSI_treble/releases/download/2026-06-28/PixelOS-16.2-GSI_treble_arm64-ab-20260628.img.xz",
-                    "Doze-off/PixelOS_GSI_treble · 2026-06-28", note = NOTE_16, latest = false,
+                    "Doze-off/PixelOS_GSI_treble · 2026-06-28", latest = false,
                 ),
             ),
         ),
@@ -306,7 +394,7 @@ object RomSources {
                     "Infinity-X-3.12-GSI_treble_arm64-ab-GAPPS-Official-20260920.img.xz", 1272085716,
                     "18e9d0807b42cdd0f35e52f4f0dd5782e65f7dd52ae150e61b54fa1106ffa233",
                     "https://github.com/Doze-off/ProjectInfinity-X_gsi/releases/download/2026-09-20/Infinity-X-3.12-GSI_treble_arm64-ab-GAPPS-Official-20260920.img.xz",
-                    "Doze-off/ProjectInfinity-X_gsi · 2026-09-20", note = NOTE_16, latest = false,
+                    "Doze-off/ProjectInfinity-X_gsi · 2026-09-20", latest = false,
                 ),
             ),
         ),
@@ -350,7 +438,7 @@ object RomSources {
                     "MikuUI-Cinderella-zeekr-261230-GAPPS-OFFICIAL.zip", 2006336218,
                     "c27b7bc96f48ce4dc39f21ba7d510ad89d33147b9b4167097bdba7d953751d9f",
                     "https://sourceforge.net/projects/divarelease/files/zeekr_Cinderella_B1/MikuUI-Cinderella-zeekr-261230-GAPPS-OFFICIAL.zip/download",
-                    "SourceForge divarelease · 2026-12-30", note = NOTE_MIKU,
+                    "SourceForge divarelease · 2026-12-30",
                 ),
             ),
         ),
@@ -364,7 +452,7 @@ object RomSources {
                     "lineage-21.0-20261219-UNOFFICIAL-gsi_arm64_vN.img.gz", 1352115466,
                     "b6191c16d5a93d521e8e4c3b708beb8d510269e38bb082678ffd8ea30e4cc9cd",
                     "https://sourceforge.net/projects/andyyan-gsi/files/lineage-21-pre-qpr2-light/lineage-21.0-20261219-UNOFFICIAL-gsi_arm64_vN.img.gz/download",
-                    "SourceForge andyyan-gsi · 2026-12-22", note = NOTE_LINEAGE,
+                    "SourceForge andyyan-gsi · 2026-12-22",
                 ),
             ),
         ),
@@ -378,14 +466,14 @@ object RomSources {
                     "gsi_gms_arm64-exp-CP4A.261205.010-16984108-9f271aa6.zip", 2096156430,
                     "9f271aa6c28a52dcf7a47508a00edfe7cd14af0e6d4a84200f2c7140194d8c39",
                     "https://dl.google.com/developers/android/cinnamonbun/images/gsi/gsi_gms_arm64-exp-CP4A.261205.010-16984108-9f271aa6.zip",
-                    "Google Android GSI releases · 2026-12-08", note = NOTE_AOSP,
+                    "Google Android GSI releases · 2026-12-08",
                 ),
                 app(
                     "aosp", "Google AOSP GSI", "17-qpr2-aosp", "17 QPR2 CP4A.261205.010", "Android 17", 37, "2026-12-08", "AOSP",
                     "aosp_arm64-exp-CP4A.261205.010-16984108-d7a143cd.zip", 1178101475,
                     "d7a143cd766466469078c68bad82ab4e97d0276b4c6da5059875692108ce98db",
                     "https://dl.google.com/developers/android/cinnamonbun/images/gsi/aosp_arm64-exp-CP4A.261205.010-16984108-d7a143cd.zip",
-                    "Google Android GSI releases · 2026-12-08", note = NOTE_AOSP,
+                    "Google Android GSI releases · 2026-12-08",
                 ),
             ),
         ),

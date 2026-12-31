@@ -232,7 +232,15 @@ object GsiPairing {
                     "Pair the GSI with Waydroid's MAINLINE arm64_only vendor image.",
             )
         }
-        if (vendor.vndk != vendorSdk.toString()) {
+        // Android 16+ deprecates VNDK, and the webOS-ports Android 17 vendor ships
+        // without ro.vndk.version. Older vendors still must report a matching VNDK.
+        if (vendor.vndk.isEmpty() && vendorSdk < 36) {
+            throw PairingException(
+                "The vendor image is not a Waydroid MAINLINE-style vendor: " +
+                    "ro.vndk.version is missing but ro.vendor.build.version.sdk is $vendorSdk.",
+            )
+        }
+        if (vendor.vndk.isNotEmpty() && vendor.vndk != vendorSdk.toString()) {
             throw PairingException(
                 "The vendor image is not a Waydroid MAINLINE-style vendor: " +
                     "ro.vndk.version is \"${vendor.vndk}\" but ro.vendor.build.version.sdk is $vendorSdk.",

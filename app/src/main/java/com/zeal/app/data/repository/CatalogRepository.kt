@@ -44,6 +44,10 @@ class CatalogRepository @Inject constructor(
         }
     }
 
+    /** The checked webOS-ports LineageOS 24.2 pair for waydroid_arm64_only (system + vendor). */
+    fun fetchWebosReleases(): Result<List<WaydroidRelease>> =
+        runCatching { WaydroidOta.webosReleases() }
+
     suspend fun quickRunLineage(
         includeVendor: Boolean = true,
         onProgress: (CatalogUpdate) -> Unit,
@@ -184,10 +188,10 @@ class CatalogRepository @Inject constructor(
                     listOf(system)
                 }
                 val description = buildString {
-                    append("Official Waydroid OTA system ${release.system.filename} ")
+                    append("${release.sourceName} system ${release.system.filename} ")
                     append("[system-sha256=${release.system.sha256}]")
                     if (includeVendor) {
-                        append(" with MAINLINE vendor ${release.vendor.filename}")
+                        append(" with ${release.vendorName} vendor ${release.vendor.filename}")
                     } else {
                         append(" (no vendor image included)")
                     }

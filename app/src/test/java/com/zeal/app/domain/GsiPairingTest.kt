@@ -67,6 +67,57 @@ class GsiPairingTest {
     }
 
     @Test
+    fun `API 37 webos vendor without ro vndk pairs with an API 37 GSI`() {
+        val webosVendor = """
+            ro.product.vendor.brand=waydroid
+            ro.product.vendor.manufacturer=Waydroid
+            ro.board.platform=waydroid
+            ro.vendor.build.version.sdk=37
+            ro.vendor.build.version.release=17
+            ro.vendor.product.cpu.abilist=arm64-v8a
+            ro.vendor.product.cpu.abilist32=
+            ro.vendor.product.cpu.abi=arm64-v8a
+            ro.vendor.build.fingerprint=google/tangorpro/tangorpro:16/BP4A.260205.001/14624666:user/release-keys
+        """.trimIndent()
+        val android17 = manifest.copy(name = "AOSP GSI 17", androidVersion = "17", apiLevel = 37)
+        val record = GsiPairing.check(android17, file("system17.img", systemProps(sdk = 37)), file("vendor17.img", webosVendor))
+        assertThat(record.rule).isEqualTo("equal-sdk")
+        assertThat(record.gsiSdk).isEqualTo(37)
+        assertThat(record.vendorSdk).isEqualTo(37)
+        assertThat(record.vendorVndk).isEmpty()
+        assertThat(record.vendorBrand).isEqualTo("waydroid")
+    }
+
+    @Test
+    fun `an API 37 vendor refuses an older API 36 GSI`() {
+        val webosVendor = """
+            ro.product.vendor.brand=waydroid
+            ro.product.vendor.manufacturer=Waydroid
+            ro.board.platform=waydroid
+            ro.vendor.build.version.sdk=37
+            ro.vendor.build.version.release=17
+            ro.vendor.product.cpu.abilist=arm64-v8a
+            ro.vendor.product.cpu.abilist32=
+            ro.vendor.product.cpu.abi=arm64-v8a
+            ro.vendor.build.fingerprint=google/tangorpro/tangorpro:16/BP4A.260205.001/14624666:user/release-keys
+        """.trimIndent()
+        val android16 = manifest.copy(name = "GSI 16", androidVersion = "16", apiLevel = 36)
+        val e = assertThrows(PairingException::class.java) {
+            GsiPairing.check(android16, file("system16.img", systemProps(sdk = 36)), file("vendor17.img", webosVendor))
+        }
+        assertThat(e).hasMessageThat().contains("Incompatible API levels")
+        assertThat(e).hasMessageThat().contains("API 37")
+        assertThat(e).hasMessageThat().contains("API 36")
+    }
+
+    @Test
+    fun `missing ro vndk on an older vendor is refused`() {
+        val noVndk = vendorProps.lines().filterNot { it.startsWith("ro.vndk.version") }.joinToString("\n")
+        val e = assertThrows(PairingException::class.java) { check(vendor = noVndk) }
+        assertThat(e).hasMessageThat().contains("ro.vndk.version")
+    }
+
+    @Test
     fun `gsi one level newer with the same major passes`() {
         val record = check(system = systemProps(sdk = 34), m = manifest.copy(apiLevel = 34, androidVersion = "14"))
         assertThat(record.rule).isEqualTo("gsi-one-level-newer")

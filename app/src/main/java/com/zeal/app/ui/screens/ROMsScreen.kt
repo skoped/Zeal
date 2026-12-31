@@ -150,7 +150,7 @@ fun ROMsScreen(
                         Text("Android builds, not twenty Lineage rows.", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(5.dp))
                         Text(
-                            "Only the Waydroid LineageOS pair can install and boot in one tap. The other GSIs are shown with their real files, but the current Waydroid vendor is Android 13 (API 33), so newer GSIs are marked clearly as download-only for manual import.",
+                            "Waydroid LineageOS pairs install in one tap: official LineageOS 20 with MAINLINE, and webOS-ports LineageOS 24.2 with its API 37 vendor. Android 17 GSIs now pair on paper with that API 37 vendor, but Zeal has not tested them. Android 16 GSIs (API 36) are older than that vendor, so they stay download-only.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.86f),
                         )
@@ -163,7 +163,36 @@ fun ROMsScreen(
             }
             item(key = "waydroid-group") {
                 WaydroidGroupCard(
-                    uiState = uiState,
+                    title = "Waydroid LineageOS",
+                    badge = "READY",
+                    subtitle = "Official OTA system + MAINLINE vendor · one tap, SHA-256 checked, pause/resume",
+                    releases = uiState.releases,
+                    isLoading = uiState.isLoading,
+                    loadError = uiState.loadError,
+                    emptyText = "No official Waydroid image is listed right now.",
+                    autoVendor = uiState.autoVendor,
+                    onRefresh = onRefresh,
+                    onAutoVendorChange = onAutoVendorChange,
+                    onDownload = onDownload,
+                    onPause = onPause,
+                    onResume = onResume,
+                    onOpenInstalled = onOpenInstalled,
+                )
+            }
+
+            item(key = "waydroid-newer-heading") {
+                ZealSectionHeading(title = "Waydroid LineageOS 24.2", eyebrow = "webOS-ports pair · Android 17 · one-tap")
+            }
+            item(key = "waydroid-newer-group") {
+                WaydroidGroupCard(
+                    title = "Waydroid LineageOS 24.2",
+                    badge = "NEW",
+                    subtitle = "webOS-ports system + vendor · one tap, SHA-256 checked, pause/resume",
+                    releases = uiState.webosReleases,
+                    isLoading = false,
+                    loadError = uiState.webosLoadError,
+                    emptyText = "No webOS-ports Waydroid image is listed right now.",
+                    autoVendor = uiState.autoVendor,
                     onRefresh = onRefresh,
                     onAutoVendorChange = onAutoVendorChange,
                     onDownload = onDownload,
@@ -236,7 +265,14 @@ fun ROMsScreen(
 
 @Composable
 private fun WaydroidGroupCard(
-    uiState: ROMsUiState,
+    title: String,
+    badge: String,
+    subtitle: String,
+    releases: List<BrowserReleaseUi>,
+    isLoading: Boolean,
+    loadError: String?,
+    emptyText: String,
+    autoVendor: Boolean,
     onRefresh: () -> Unit,
     onAutoVendorChange: (Boolean) -> Unit,
     onDownload: (WaydroidRelease) -> Unit,
@@ -253,15 +289,15 @@ private fun WaydroidGroupCard(
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Waydroid LineageOS", style = MaterialTheme.typography.titleLarge)
-                    ZealPill("READY")
+                    Text(title, style = MaterialTheme.typography.titleLarge)
+                    ZealPill(badge)
                 }
-                Text("Official OTA system + MAINLINE vendor · one tap, SHA-256 checked, pause/resume", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(checked = uiState.autoVendor, onCheckedChange = onAutoVendorChange)
+            Switch(checked = autoVendor, onCheckedChange = onAutoVendorChange)
         }
         when {
-            uiState.isLoading -> {
+            isLoading -> {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -271,18 +307,18 @@ private fun WaydroidGroupCard(
                     Text("Reading the official Waydroid manifests…", style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            uiState.loadError != null -> {
+            loadError != null -> {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(uiState.loadError, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    Text(loadError, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     ZealTonalButton("Try again", onRefresh, icon = Icons.Filled.Refresh)
                 }
             }
-            uiState.releases.isEmpty() -> {
-                Text("No official Waydroid image is listed right now.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(18.dp))
+            releases.isEmpty() -> {
+                Text(emptyText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(18.dp))
             }
             else -> {
-                val latest = uiState.releases.first()
-                val older = uiState.releases.drop(1)
+                val latest = releases.first()
+                val older = releases.drop(1)
                 WaydroidReleaseRow(
                     item = latest,
                     onDownload = onDownload,
@@ -343,7 +379,7 @@ private fun WaydroidReleaseRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text("System + MAINLINE vendor · ONE TAP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text("System + ${release.vendorName} vendor · ONE TAP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
             when (item.state) {
                 BrowserDownloadState.INSTALLED -> item.installedRom?.let { rom ->

@@ -3,7 +3,7 @@ package com.zeal.app.domain
 import java.time.Instant
 import java.time.ZoneOffset
 
-/** One official Waydroid system image paired with the newest MAINLINE arm64 vendor image. */
+/** One Waydroid system image paired with an arm64 vendor image. */
 data class WaydroidRelease(
     val id: String,
     val title: String,
@@ -13,6 +13,10 @@ data class WaydroidRelease(
     val releaseDate: String,
     val system: OtaImage,
     val vendor: OtaImage,
+    val sourceId: String = "official-mainline",
+    val sourceName: String = "Official Waydroid OTA",
+    val vendorName: String = "MAINLINE",
+    val vendorApiLevel: Int = 33,
 ) {
     val totalSizeBytes: Long get() = system.sizeBytes + vendor.sizeBytes
     val systemOnlySizeBytes: Long get() = system.sizeBytes
@@ -45,6 +49,38 @@ object WaydroidOta {
         )
     }
 
+    /** Turns one fetched webOS-ports LineageOS 24.2 pair into a one-tap Waydroid release. */
+    fun fromPair(pair: WaydroidPairSource): WaydroidRelease = WaydroidRelease(
+        id = pair.id,
+        title = pair.title,
+        version = pair.version,
+        androidVersion = pair.androidVersion,
+        apiLevel = pair.apiLevel,
+        releaseDate = pair.releaseDate,
+        system = OtaImage(
+            url = pair.systemUrl,
+            sha256 = pair.systemSha256,
+            filename = pair.systemFilename,
+            sizeBytes = pair.systemSizeBytes,
+            version = pair.version,
+            romType = "VANILLA",
+        ),
+        vendor = OtaImage(
+            url = pair.vendorUrl,
+            sha256 = pair.vendorSha256,
+            filename = pair.vendorFilename,
+            sizeBytes = pair.vendorSizeBytes,
+            version = pair.version,
+            romType = pair.vendorName,
+        ),
+        sourceId = "webos-24.2",
+        sourceName = pair.sourceName,
+        vendorName = pair.vendorName,
+        vendorApiLevel = pair.vendorApiLevel,
+    )
+
+    fun webosReleases(): List<WaydroidRelease> = RomSources.webosPairs.map(::fromPair)
+
     fun parseVersion(filename: String): String {
         val match = Regex("lineage-([0-9]+(?:\\.[0-9]+)?)").find(filename) ?: return ""
         return match.groupValues[1]
@@ -59,6 +95,7 @@ object WaydroidOta {
             21 -> "14" to 34
             22 -> "15" to 35
             23 -> "16" to 36
+            24 -> "17" to 37
             else -> "13" to 33
         }
     }
