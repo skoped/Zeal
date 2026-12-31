@@ -126,13 +126,8 @@ class GsiBoxImporter {
                 }
             }
 
-            val baseDescription = clean.description.ifBlank {
+            val description = clean.description.ifBlank {
                 "GSI box packed by Zeal from ${system.name}" + (vendor?.let { " and ${it.name}" } ?: "") + "."
-            }
-            val description = if (pairing != null && !baseDescription.contains("pairs on paper", ignoreCase = true)) {
-                "$baseDescription Pairs on paper, boot not tested."
-            } else {
-                baseDescription
             }
             val boxManifest = GsiBoxManifest(
                 displayName = clean.name,
@@ -206,9 +201,14 @@ class GsiBoxImporter {
         checkCancelled()
         target.delete()
         staged += target
-        val rawSource = source.open()
-        val decoded = if (source.xz) XzImages.open(rawSource) else rawSource
-        val counting = CountingInputStream(decoded)
+        val counting = try {
+            val rawSource = source.open()
+            val decoded = if (source.xz) XzImages.open(rawSource) else rawSource
+            CountingInputStream(decoded)
+        } catch (e: IOException) {
+            if (source.xz) throw IOException("Could not unpack ${source.name} as .xz: ${e.message ?: "the file is damaged"}", e)
+            throw e
+        }
         val info = try {
             counting.use { input ->
                 RandomAccessFile(target, "rw").use { raf ->
@@ -324,9 +324,9 @@ class GsiBoxImporter {
 
     // Expanded size of an image before reading it: raw size for sparse, ext4 declared size when available, file size otherwise.
     private fun expandedSize(source: ImageSource): Long? {
-        val raw = source.open()
-        val stream = if (source.xz) XzImages.open(raw) else raw
         val header = try {
+            val raw = source.open()
+            val stream = if (source.xz) XzImages.open(raw) else raw
             stream.use { RawImages.readHeader(it) }
         } catch (e: IOException) {
             if (source.xz) throw IOException("Could not unpack ${source.name} as .xz: ${e.message ?: "the file is damaged"}", e)

@@ -420,7 +420,7 @@ class GsiBoxImporterTest {
         assertThat(parsed.pairing?.gsiSdk).isEqualTo(37)
         assertThat(parsed.pairing?.vendorSdk).isEqualTo(37)
         assertThat(parsed.pairing?.bootTested).isFalse()
-        assertThat(parsed.description).contains("Pairs on paper, boot not tested")
+        assertThat(parsed.description).isEqualTo("PixelOS from the Zeal ROM browser.")
     }
 
     @Test
