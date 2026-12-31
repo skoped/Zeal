@@ -22,20 +22,20 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
 private val ZealLightColorScheme = lightColorScheme(
-    primary = ZealEmber40,
-    onPrimary = ZealNeutral99,
-    primaryContainer = ZealEmber90,
-    onPrimaryContainer = ZealEmber10,
-    secondary = ZealInk40,
-    onSecondary = ZealNeutral99,
-    secondaryContainer = ZealInk90,
-    onSecondaryContainer = ZealInk10,
+    primary = ZealViolet40,
+    onPrimary = Color.White,
+    primaryContainer = ZealViolet90,
+    onPrimaryContainer = ZealViolet10,
+    secondary = ZealBerry40,
+    onSecondary = Color.White,
+    secondaryContainer = ZealBerry90,
+    onSecondaryContainer = ZealBerry10,
     tertiary = ZealTeal40,
-    onTertiary = ZealNeutral99,
+    onTertiary = Color.White,
     tertiaryContainer = ZealTeal90,
     onTertiaryContainer = ZealTeal10,
     error = ZealError40,
-    onError = ZealNeutral99,
+    onError = Color.White,
     errorContainer = ZealError90,
     onErrorContainer = ZealError10,
     background = ZealNeutral99,
@@ -46,28 +46,28 @@ private val ZealLightColorScheme = lightColorScheme(
     onSurfaceVariant = ZealNeutralVariant30,
     outline = ZealNeutralVariant50,
     outlineVariant = ZealNeutralVariant80,
-    surfaceTint = ZealEmber40,
+    surfaceTint = ZealViolet40,
     inverseSurface = ZealNeutral20,
     inverseOnSurface = ZealNeutral95,
-    inversePrimary = ZealEmber80,
-    surfaceDim = ZealNeutralVariant90,
-    surfaceBright = ZealNeutral99,
-    surfaceContainerLowest = ZealNeutral99,
-    surfaceContainerLow = ZealNeutral95,
-    surfaceContainer = ZealNeutral90,
-    surfaceContainerHigh = ZealNeutralVariant90,
-    surfaceContainerHighest = ZealNeutralVariant80,
+    inversePrimary = ZealViolet80,
+    surfaceDim = Color(0xFFE3D8EC),
+    surfaceBright = Color(0xFFFFF8FF),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF8F1FF),
+    surfaceContainer = Color(0xFFF2E9FA),
+    surfaceContainerHigh = Color(0xFFECE2F5),
+    surfaceContainerHighest = Color(0xFFE5DAEF),
 )
 
 private val ZealDarkColorScheme = darkColorScheme(
-    primary = ZealEmber80,
-    onPrimary = ZealEmber20,
-    primaryContainer = ZealEmber30,
-    onPrimaryContainer = ZealEmber90,
-    secondary = ZealInk80,
-    onSecondary = ZealInk20,
-    secondaryContainer = ZealInk30,
-    onSecondaryContainer = ZealInk90,
+    primary = ZealViolet80,
+    onPrimary = ZealViolet20,
+    primaryContainer = ZealViolet30,
+    onPrimaryContainer = ZealViolet90,
+    secondary = ZealBerry80,
+    onSecondary = ZealBerry20,
+    secondaryContainer = ZealBerry30,
+    onSecondaryContainer = ZealBerry90,
     tertiary = ZealTeal80,
     onTertiary = ZealTeal20,
     tertiaryContainer = ZealTeal30,
@@ -84,47 +84,36 @@ private val ZealDarkColorScheme = darkColorScheme(
     onSurfaceVariant = ZealNeutralVariant80,
     outline = ZealNeutralVariant60,
     outlineVariant = ZealNeutralVariant30,
-    surfaceTint = ZealEmber80,
+    surfaceTint = ZealViolet80,
     inverseSurface = ZealNeutral90,
     inverseOnSurface = ZealNeutral20,
-    inversePrimary = ZealEmber40,
-    surfaceDim = ZealNeutral10,
-    surfaceBright = ZealNeutral20,
-    surfaceContainerLowest = Color(0xFF110D0B),
-    surfaceContainerLow = Color(0xFF201B18),
-    surfaceContainer = Color(0xFF261F1C),
-    surfaceContainerHigh = Color(0xFF302824),
-    surfaceContainerHighest = Color(0xFF3C332E),
+    inversePrimary = ZealViolet40,
+    surfaceDim = Color(0xFF0D0717),
+    surfaceBright = Color(0xFF2A2135),
+    surfaceContainerLowest = Color(0xFF0D0717),
+    surfaceContainerLow = Color(0xFF1B1326),
+    surfaceContainer = Color(0xFF20182B),
+    surfaceContainerHigh = Color(0xFF2A2135),
+    surfaceContainerHighest = Color(0xFF352C40),
 )
 
-// Zeal surface shape: large soft corners with one tighter "tab" corner so
-// cards and hero panels have a consistent silhouette of their own.
-val ZealCardShape: Shape = RoundedCornerShape(
-    topStart = 26.dp,
-    topEnd = 26.dp,
-    bottomEnd = 26.dp,
-    bottomStart = 10.dp,
-)
-val ZealHeroShape: Shape = RoundedCornerShape(
-    topStart = 34.dp,
-    topEnd = 34.dp,
-    bottomEnd = 34.dp,
-    bottomStart = 12.dp,
-)
-val ZealButtonShape: Shape = RoundedCornerShape(18.dp)
+// Expressive silhouette: large 28dp corners on cards and dialogs, pills on actions.
+val ZealCardShape: Shape = RoundedCornerShape(28.dp)
+val ZealHeroShape: Shape = RoundedCornerShape(36.dp)
+val ZealPressedShape: Shape = RoundedCornerShape(20.dp)
+val ZealButtonShape: Shape = RoundedCornerShape(50)
 val ZealPillShape: Shape = RoundedCornerShape(50)
-val ZealDialogShape: Shape = RoundedCornerShape(30.dp)
+val ZealDialogShape: Shape = RoundedCornerShape(28.dp)
 
-// Material 3 Expressive shape scale, aligned with the Zeal card silhouette.
 private val ExpressiveShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(32.dp),
-    largeIncreased = RoundedCornerShape(22.dp),
-    extraLargeIncreased = RoundedCornerShape(30.dp),
-    extraExtraLarge = RoundedCornerShape(38.dp),
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp),
+    largeIncreased = RoundedCornerShape(24.dp),
+    extraLargeIncreased = RoundedCornerShape(32.dp),
+    extraExtraLarge = RoundedCornerShape(44.dp),
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -143,7 +132,6 @@ fun WayondroidTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Bo
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            // enableEdgeToEdge() in MainActivity already makes the bars transparent, only icon appearance is set here
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme
                 isAppearanceLightNavigationBars = !darkTheme

@@ -3,8 +3,10 @@ package com.zeal.app.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -27,11 +30,12 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -46,17 +50,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zeal.app.data.models.ROMImage
 import com.zeal.app.data.repository.PickedFile
+import com.zeal.app.domain.RomArtifact
+import com.zeal.app.domain.RomBootState
+import com.zeal.app.domain.RomGroup
+import com.zeal.app.domain.RomSources
 import com.zeal.app.domain.WaydroidRelease
-import com.zeal.app.ui.theme.ZealButtonShape
 import com.zeal.app.ui.theme.ZealCard
 import com.zeal.app.ui.theme.ZealDialogShape
 import com.zeal.app.ui.theme.ZealOutlinedButton
@@ -67,6 +78,7 @@ import com.zeal.app.ui.theme.ZealTonalButton
 import com.zeal.app.ui.theme.ZealTopBar
 import com.zeal.app.ui.viewmodel.BrowserDownloadState
 import com.zeal.app.ui.viewmodel.BrowserReleaseUi
+import com.zeal.app.ui.viewmodel.GsiDownloadUi
 import com.zeal.app.ui.viewmodel.GsiImportUiState
 import com.zeal.app.ui.viewmodel.RawImportUiState
 import com.zeal.app.ui.viewmodel.ROMsUiState
@@ -84,6 +96,9 @@ fun ROMsScreen(
     onImportRom: (Uri) -> Unit,
     onImportSystemImage: () -> Unit,
     onImportGsi: () -> Unit,
+    onDownloadGsi: (RomArtifact) -> Unit,
+    onPauseGsi: (RomArtifact) -> Unit,
+    onResumeGsi: (RomArtifact) -> Unit,
     importError: String?,
     onImportErrorShown: () -> Unit,
     modifier: Modifier = Modifier,
@@ -103,8 +118,8 @@ fun ROMsScreen(
     Scaffold(
         topBar = {
             ZealTopBar(
-                title = "ROMs",
-                subtitle = "Official Waydroid images",
+                title = "ROM browser",
+                subtitle = "Android distributions · honest boot notes",
                 actions = {
                     IconButton(onClick = onRefresh) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Refresh Waydroid images")
@@ -118,113 +133,57 @@ fun ROMsScreen(
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "intro") {
                 ZealCard(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    contentPadding = PaddingValues(22.dp),
-                    border = false,
-                ) {
-                    ZealPill(
-                        text = "WAYDROID OTA",
-                        container = MaterialTheme.colorScheme.primary,
-                        content = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Text("Pick an official LineageOS image.", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Each row is one system image paired with the newest MAINLINE vendor. Downloads come from the Waydroid OTA manifest, with SourceForge mirrors as fallback.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.86f),
-                    )
-                }
-            }
-
-            item(key = "auto-vendor") {
-                ZealCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                "Also download the matching Waydroid vendor image",
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            Text(
-                                "On by default. Uses the same MAINLINE arm64_only vendor source.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    contentPadding = PaddingValues(20.dp),
+                    content = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ZealPill("10 ROM FAMILIES", container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary)
+                            ZealPill("REAL SOURCES", container = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))
                         }
-                        Switch(checked = uiState.autoVendor, onCheckedChange = onAutoVendorChange)
-                    }
-                }
-            }
-
-            when {
-                uiState.isLoading -> item(key = "loading") {
-                    ZealCard(contentPadding = PaddingValues(24.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                            Column {
-                                Text("Reading the official Waydroid manifests…", style = MaterialTheme.typography.titleSmall)
-                                Text("System VANILLA and vendor MAINLINE, arm64 only.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-                uiState.loadError != null -> item(key = "error") {
-                    ZealCard(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        contentPadding = PaddingValues(20.dp),
-                    ) {
-                        Text("Could not load the Waydroid images", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            uiState.loadError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
-                        )
                         Spacer(Modifier.height(12.dp))
-                        ZealTonalButton("Try again", onRefresh, icon = Icons.Filled.Refresh)
-                    }
-                }
-                uiState.releases.isEmpty() -> item(key = "empty") {
-                    ZealCard(contentPadding = PaddingValues(24.dp)) {
-                        Text("No system images in the manifest", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
+                        Text("Android builds, not twenty Lineage rows.", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(5.dp))
                         Text(
-                            "The official Waydroid OTA manifest returned no usable image. Check your connection and tap refresh, or import your own image below.",
+                            "Only the Waydroid LineageOS pair can install and boot in one tap. The other GSIs are shown with their real files, but the current Waydroid vendor is Android 13 (API 33), so newer GSIs are marked clearly as download-only for manual import.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.86f),
                         )
-                    }
-                }
-                else -> {
-                    item(key = "browser-heading") {
-                        ZealSectionHeading(title = "LineageOS images", eyebrow = "Official arm64")
-                    }
-                    items(uiState.releases, key = { it.release.id }) { item ->
-                        ReleaseCard(
-                            item = item,
-                            onDownload = { onDownload(item.release) },
-                            onPause = { onPause(item.release) },
-                            onResume = { onResume(item.release) },
-                            onOpenInstalled = { item.installedRom?.let(onOpenInstalled) },
-                        )
-                    }
-                }
+                    },
+                )
+            }
+
+            item(key = "waydroid-heading") {
+                ZealSectionHeading(title = "Waydroid LineageOS", eyebrow = "One-tap pair · installs & boots")
+            }
+            item(key = "waydroid-group") {
+                WaydroidGroupCard(
+                    uiState = uiState,
+                    onRefresh = onRefresh,
+                    onAutoVendorChange = onAutoVendorChange,
+                    onDownload = onDownload,
+                    onPause = onPause,
+                    onResume = onResume,
+                    onOpenInstalled = onOpenInstalled,
+                )
+            }
+
+            item(key = "dist-heading") {
+                ZealSectionHeading(title = "Android distributions", eyebrow = "GSI files · download only")
+            }
+            items(RomSources.groups, key = { it.id }) { group ->
+                GsiGroupCard(
+                    group = group,
+                    downloads = uiState.gsiDownloads,
+                    onDownload = onDownloadGsi,
+                    onPause = onPauseGsi,
+                    onResume = onResumeGsi,
+                )
             }
 
             if (uiState.yourImages.isNotEmpty()) {
@@ -232,42 +191,40 @@ fun ROMsScreen(
                     ZealSectionHeading(title = "Your images", eyebrow = "On this phone")
                 }
                 items(uiState.yourImages, key = { it.id }) { rom ->
-                    LocalRomCard(
-                        rom = rom,
-                        onOpen = { onOpenInstalled(rom) },
-                        onDelete = { onDeleteImage(rom) },
-                    )
+                    LocalRomCard(rom = rom, onOpen = { onOpenInstalled(rom) }, onDelete = { onDeleteImage(rom) })
                 }
             }
 
             item(key = "manual-heading") {
-                ZealSectionHeading(title = "Bring your own image", eyebrow = "Manual import")
+                ZealSectionHeading(title = "Manual import", eyebrow = "Bring your own image")
             }
-            item(key = "manual-card") {
-                ZealCard(contentPadding = PaddingValues(18.dp)) {
+            item(key = "manual-import") {
+                ZealCard(contentPadding = PaddingValues(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Text("Import a downloaded GSI or your own build", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "Already have a system image or a .vrom? Import it here. You can add the matching Waydroid vendor automatically during the import.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        "Downloaded GSI files stay in Zeal's app storage. Extract the .img.xz or .zip, then use Make GSI box and label it manually. A GSI box still checks the Waydroid vendor pairing before it can boot.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(14.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ZealOutlinedButton(
-                            text = "Import a .vrom file",
-                            onClick = { pickRomLauncher.launch(arrayOf("*/*")) },
+                    Spacer(Modifier.height(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ZealTonalButton(
+                            text = "Make GSI box (manual GSI import)",
+                            onClick = onImportGsi,
+                            icon = Icons.Outlined.Storage,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        ZealTonalButton(
+                            text = "Import system + vendor images",
+                            onClick = onImportSystemImage,
                             icon = Icons.Outlined.FileOpen,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         ZealOutlinedButton(
-                            text = "Import system.img and vendor from phone",
-                            onClick = onImportSystemImage,
-                            icon = Icons.Outlined.Storage,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        ZealOutlinedButton(
-                            text = "Make a GSI box (.vrom)",
-                            onClick = onImportGsi,
-                            icon = Icons.Outlined.Add,
+                            text = "Import .vrom file",
+                            onClick = { pickRomLauncher.launch(arrayOf("*/*")) },
+                            icon = Icons.Outlined.FileOpen,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -278,203 +235,321 @@ fun ROMsScreen(
 }
 
 @Composable
-private fun ReleaseCard(
+private fun WaydroidGroupCard(
+    uiState: ROMsUiState,
+    onRefresh: () -> Unit,
+    onAutoVendorChange: (Boolean) -> Unit,
+    onDownload: (WaydroidRelease) -> Unit,
+    onPause: (WaydroidRelease) -> Unit,
+    onResume: (WaydroidRelease) -> Unit,
+    onOpenInstalled: (ROMImage) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ZealCard(contentPadding = PaddingValues(0.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Waydroid LineageOS", style = MaterialTheme.typography.titleLarge)
+                    ZealPill("READY")
+                }
+                Text("Official OTA system + MAINLINE vendor · one tap, SHA-256 checked, pause/resume", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = uiState.autoVendor, onCheckedChange = onAutoVendorChange)
+        }
+        when {
+            uiState.isLoading -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    Text("Reading the official Waydroid manifests…", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            uiState.loadError != null -> {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(uiState.loadError, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    ZealTonalButton("Try again", onRefresh, icon = Icons.Filled.Refresh)
+                }
+            }
+            uiState.releases.isEmpty() -> {
+                Text("No official Waydroid image is listed right now.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(18.dp))
+            }
+            else -> {
+                val latest = uiState.releases.first()
+                val older = uiState.releases.drop(1)
+                WaydroidReleaseRow(
+                    item = latest,
+                    onDownload = onDownload,
+                    onPause = onPause,
+                    onResume = onResume,
+                    onOpenInstalled = onOpenInstalled,
+                )
+                if (older.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    TextButton(
+                        onClick = { expanded = !expanded },
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                    ) {
+                        Text(if (expanded) "Hide ${older.size} older Waydroid builds" else "Show ${older.size} older Waydroid builds", fontWeight = FontWeight.Bold)
+                    }
+                    AnimatedVisibility(visible = expanded) {
+                        Column {
+                            older.forEach { item ->
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                WaydroidReleaseRow(
+                                    item = item,
+                                    onDownload = onDownload,
+                                    onPause = onPause,
+                                    onResume = onResume,
+                                    onOpenInstalled = onOpenInstalled,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WaydroidReleaseRow(
     item: BrowserReleaseUi,
-    onDownload: () -> Unit,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onOpenInstalled: () -> Unit,
+    onDownload: (WaydroidRelease) -> Unit,
+    onPause: (WaydroidRelease) -> Unit,
+    onResume: (WaydroidRelease) -> Unit,
+    onOpenInstalled: (ROMImage) -> Unit,
 ) {
     val release = item.release
-    val stateColor = when (item.state) {
-        BrowserDownloadState.INSTALLED -> MaterialTheme.colorScheme.primary
-        BrowserDownloadState.DOWNLOADING, BrowserDownloadState.INSTALLING -> MaterialTheme.colorScheme.tertiary
-        BrowserDownloadState.PAUSED -> MaterialTheme.colorScheme.secondary
-        BrowserDownloadState.FAILED -> MaterialTheme.colorScheme.error
-        BrowserDownloadState.NOT_DOWNLOADED -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val stateLabel = when (item.state) {
-        BrowserDownloadState.INSTALLED -> "Installed"
-        BrowserDownloadState.DOWNLOADING -> "Downloading"
-        BrowserDownloadState.PAUSED -> "Paused"
-        BrowserDownloadState.INSTALLING -> "Packing"
-        BrowserDownloadState.FAILED -> "Failed"
-        BrowserDownloadState.NOT_DOWNLOADED -> "Not downloaded"
-    }
-    ZealCard(contentPadding = PaddingValues(20.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
+    val total = release.system.sizeBytes + release.vendor.sizeBytes
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(release.title, style = MaterialTheme.typography.titleLarge)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    ZealPill("PAIR", container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(release.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Text(
-                    "Version ${release.version} · Android ${release.androidVersion} (API ${release.apiLevel})",
+                    "${release.androidVersion} · API ${release.apiLevel} · ${release.releaseDate} · ${formatSize(total)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text("System + MAINLINE vendor · ONE TAP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
-            ZealPill(text = stateLabel, container = stateColor.copy(alpha = 0.14f), content = stateColor)
+            when (item.state) {
+                BrowserDownloadState.INSTALLED -> item.installedRom?.let { rom ->
+                    ZealTonalButton("Open", onClick = { onOpenInstalled(rom) }, icon = Icons.Filled.CheckCircle)
+                }
+                BrowserDownloadState.DOWNLOADING, BrowserDownloadState.INSTALLING -> IconButton(onClick = { onPause(release) }) {
+                    Icon(Icons.Filled.Pause, contentDescription = "Pause")
+                }
+                BrowserDownloadState.PAUSED, BrowserDownloadState.FAILED -> ZealTonalButton("Resume", onClick = { onResume(release) }, icon = Icons.Filled.PlayArrow)
+                BrowserDownloadState.NOT_DOWNLOADED -> ZealTonalButton("Install pair", onClick = { onDownload(release) }, icon = Icons.Filled.Download)
+            }
         }
-        Spacer(Modifier.height(14.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PairStat(
-                label = "Released",
-                value = release.releaseDate.ifBlank { "Unknown date" },
-                modifier = Modifier.weight(1f),
-            )
-            PairStat(
-                label = "Download size",
-                value = "${formatBytes(release.totalSizeBytes)} pair",
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PairRow("System", release.system.filename, release.system.sizeBytes)
-            PairRow("Vendor · MAINLINE", release.vendor.filename, release.vendor.sizeBytes)
-        }
-
+        Text(release.system.filename, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(release.vendor.filename, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (item.state != BrowserDownloadState.NOT_DOWNLOADED) {
-            Spacer(Modifier.height(14.dp))
-            if (item.state == BrowserDownloadState.DOWNLOADING ||
-                item.state == BrowserDownloadState.PAUSED ||
-                item.state == BrowserDownloadState.INSTALLING
-            ) {
+            if (item.state == BrowserDownloadState.DOWNLOADING || item.state == BrowserDownloadState.PAUSED || item.state == BrowserDownloadState.INSTALLING) {
                 LinearProgressIndicator(
                     progress = { item.fraction.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(6.dp),
-                    color = if (item.state == BrowserDownloadState.PAUSED) {
-                        MaterialTheme.colorScheme.secondary
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
+                    modifier = Modifier.fillMaxWidth().height(7.dp),
+                    color = if (item.state == BrowserDownloadState.PAUSED) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                 )
-                Spacer(Modifier.height(8.dp))
             }
             Text(
-                text = item.message.ifBlank { stateLabel },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (item.state == BrowserDownloadState.FAILED) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                text = item.message.ifBlank {
+                    if (item.state == BrowserDownloadState.INSTALLED) "SHA-256 verified for system and vendor." else ""
                 },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (item.state == BrowserDownloadState.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            item.error?.takeIf { item.state != BrowserDownloadState.FAILED }?.let { error ->
-                Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            if (item.state == BrowserDownloadState.INSTALLED) {
+                Text("SHA-256 check passed on both images.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
             }
         }
+    }
+}
 
-        Spacer(Modifier.height(14.dp))
-        when (item.state) {
-            BrowserDownloadState.INSTALLED -> {
-                ZealPrimaryButton(
-                    text = "Open",
-                    onClick = onOpenInstalled,
-                    icon = Icons.Filled.CheckCircle,
-                    modifier = Modifier.fillMaxWidth(),
+@Composable
+private fun GsiGroupCard(
+    group: RomGroup,
+    downloads: Map<String, GsiDownloadUi>,
+    onDownload: (RomArtifact) -> Unit,
+    onPause: (RomArtifact) -> Unit,
+    onResume: (RomArtifact) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ZealCard(
+        contentPadding = PaddingValues(0.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.animateContentSize(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(group.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text("${group.latest.size + group.older.size} builds", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(group.tagline, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        group.latest.forEachIndexed { index, artifact ->
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), modifier = Modifier.padding(horizontal = 18.dp))
+            GsiArtifactRow(artifact, downloads[artifact.id], onDownload, onPause, onResume)
+        }
+        if (group.older.isNotEmpty()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            TextButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.padding(horizontal = 10.dp),
+            ) {
+                Text(
+                    if (expanded) "Hide ${group.older.size} older build${if (group.older.size == 1) "" else "s"}"
+                    else "Show ${group.older.size} older build${if (group.older.size == 1) "" else "s"}",
+                    fontWeight = FontWeight.Bold,
                 )
             }
-            BrowserDownloadState.DOWNLOADING -> {
-                ZealTonalButton(
-                    text = "Pause",
-                    onClick = onPause,
-                    icon = Icons.Filled.Pause,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            BrowserDownloadState.PAUSED -> {
-                ZealPrimaryButton(
-                    text = "Resume",
-                    onClick = onResume,
-                    icon = Icons.Filled.PlayArrow,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            BrowserDownloadState.FAILED -> {
-                ZealPrimaryButton(
-                    text = "Retry",
-                    onClick = onDownload,
-                    icon = Icons.Filled.Refresh,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            BrowserDownloadState.INSTALLING -> {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text("Checking and packing the .vrom…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AnimatedVisibility(visible = expanded) {
+                Column {
+                    group.older.forEach { artifact ->
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), modifier = Modifier.padding(horizontal = 18.dp))
+                        GsiArtifactRow(artifact, downloads[artifact.id], onDownload, onPause, onResume)
+                    }
                 }
             }
-            BrowserDownloadState.NOT_DOWNLOADED -> {
-                ZealPrimaryButton(
-                    text = "Download & install",
-                    onClick = onDownload,
-                    icon = Icons.Filled.Download,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
         }
     }
 }
 
 @Composable
-private fun PairStat(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun GsiArtifactRow(
+    artifact: RomArtifact,
+    item: GsiDownloadUi?,
+    onDownload: (RomArtifact) -> Unit,
+    onPause: (RomArtifact) -> Unit,
+    onResume: (RomArtifact) -> Unit,
+) {
+    val state = item?.state ?: BrowserDownloadState.NOT_DOWNLOADED
+    val warning = artifact.bootState != RomBootState.PAIR_ON_PAPER
+    val noteContainer = if (artifact.bootState == RomBootState.PAIR_ON_PAPER) {
+        MaterialTheme.colorScheme.tertiaryContainer
+    } else {
+        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
     }
-}
-
-@Composable
-private fun PairRow(role: String, filename: String, sizeBytes: Long) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val noteContent = if (artifact.bootState == RomBootState.PAIR_ON_PAPER) {
+        MaterialTheme.colorScheme.onTertiaryContainer
+    } else {
+        MaterialTheme.colorScheme.onErrorContainer
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        ZealPill(text = role)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    ZealPill(
+                        artifact.variant,
+                        container = MaterialTheme.colorScheme.secondaryContainer,
+                        content = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Text(artifact.version, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    "${artifact.androidLabel} · API ${artifact.apiLevel} · ${artifact.releaseDate} · ${formatSize(artifact.sizeBytes)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(artifact.sourceLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            when (state) {
+                BrowserDownloadState.DOWNLOADING -> IconButton(onClick = { onPause(artifact) }) {
+                    Icon(Icons.Filled.Pause, contentDescription = "Pause download")
+                }
+                BrowserDownloadState.PAUSED, BrowserDownloadState.FAILED ->
+                    ZealTonalButton(if (state == BrowserDownloadState.FAILED) "Retry" else "Resume", onClick = { onResume(artifact) }, icon = Icons.Filled.PlayArrow)
+                BrowserDownloadState.INSTALLED -> Icon(
+                    Icons.Filled.CheckCircle,
+                    contentDescription = "Downloaded",
+                    tint = MaterialTheme.colorScheme.tertiary,
+                )
+                else -> ZealTonalButton("Download", onClick = { onDownload(artifact) }, icon = Icons.Filled.Download)
+            }
+        }
         Text(
-            text = filename.ifBlank { "image.zip" },
+            artifact.filename,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
         )
-        Text(formatBytes(sizeBytes), style = MaterialTheme.typography.labelMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(noteContainer).padding(horizontal = 11.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Icon(
+                Icons.Outlined.Info,
+                contentDescription = null,
+                tint = noteContent,
+                modifier = Modifier.size(16.dp).padding(top = 1.dp),
+            )
+            Text(
+                artifact.bootNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = noteContent,
+            )
+        }
+        if (state != BrowserDownloadState.NOT_DOWNLOADED && state != BrowserDownloadState.INSTALLED) {
+            LinearProgressIndicator(
+                progress = { item?.fraction?.coerceIn(0f, 1f) ?: 0f },
+                modifier = Modifier.fillMaxWidth().height(7.dp),
+                color = if (state == BrowserDownloadState.PAUSED) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+            )
+        }
+        item?.message?.takeIf { it.isNotBlank() }?.let { message ->
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (state == BrowserDownloadState.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (state == BrowserDownloadState.INSTALLED) {
+            Text(
+                "Manual import: extract this file, then use Make GSI box below.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
+        } else if (warning && state == BrowserDownloadState.NOT_DOWNLOADED) {
+            Text("Download only · manual import", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+        }
     }
 }
 
 @Composable
 private fun LocalRomCard(rom: ROMImage, onOpen: () -> Unit, onDelete: () -> Unit) {
     ZealCard(onClick = onOpen, contentPadding = PaddingValues(16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(rom.displayName, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Android ${rom.androidVersion} · ${formatBytes(rom.sizeBytes)} · ready",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(rom.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(rom.androidVersion.ifBlank { "Android" } + " · API " + rom.apiLevel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = "Delete ${rom.displayName}", tint = MaterialTheme.colorScheme.error)
-            }
+            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Delete image") }
         }
     }
 }
 
-private fun formatBytes(bytes: Long): String = when {
-    bytes >= 1_073_741_824L -> "%.1f GB".format(bytes / 1_073_741_824.0)
-    bytes >= 1_048_576L -> "%.0f MB".format(bytes / 1_048_576.0)
-    bytes >= 1024L -> "%.0f KB".format(bytes / 1024.0)
-    else -> "$bytes B"
+private fun formatSize(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1024.0) String.format("%.2f GB", mb / 1024.0) else String.format("%.0f MB", mb)
 }
 
 @Composable
@@ -494,7 +569,6 @@ fun RawImageImportDialog(
 
     val progress = state.progress
     AlertDialog(
-        // A tap outside must not throw away minutes of copying
         onDismissRequest = { if (progress == null) onClose() },
         shape = ZealDialogShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

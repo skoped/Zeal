@@ -1,5 +1,6 @@
 package com.zeal.app.ui.viewmodel
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,8 +14,10 @@ import com.zeal.app.domain.DownloadJobState
 import com.zeal.app.domain.GsiManifest
 import com.zeal.app.domain.GsiManifestParser
 import com.zeal.app.domain.ProvisionProgress
+import com.zeal.app.domain.RomArtifact
 import com.zeal.app.domain.WaydroidRelease
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
@@ -47,9 +50,18 @@ data class BrowserReleaseUi(
     val error: String? = null,
 )
 
+data class GsiDownloadUi(
+    val artifact: RomArtifact,
+    val state: BrowserDownloadState = BrowserDownloadState.NOT_DOWNLOADED,
+    val fraction: Float = 0f,
+    val message: String = "",
+    val error: String? = null,
+)
+
 data class ROMsUiState(
     val releases: List<BrowserReleaseUi> = emptyList(),
     val yourImages: List<ROMImage> = emptyList(),
+    val gsiDownloads: Map<String, GsiDownloadUi> = emptyMap(),
     val isLoading: Boolean = true,
     val loadError: String? = null,
     val autoVendor: Boolean = true,
@@ -89,6 +101,7 @@ data class GsiImportUiState(
 
 @HiltViewModel
 class ROMsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val romRepo: ROMRepository,
     private val catalogRepository: CatalogRepository,
     private val downloadManager: DownloadManager,
@@ -180,9 +193,38 @@ class ROMsViewModel @Inject constructor(
             )
         }
         val installedTags = releases.map { "[system-sha256=${it.system.sha256}]" }
+        val gsi = com.zeal.app.domain.RomSources.groups
+            .flatMap { it.latest + it.older }
+            .associate { artifact ->
+                val item = items.firstOrNull { it.id == gsiItemId(artifact) }
+                val total = artifact.sizeBytes.coerceAtLeast(1L)
+                val state = when (item?.state) {
+                    DownloadJobState.DOWNLOADING, DownloadJobState.QUEUED -> BrowserDownloadState.DOWNLOADING
+                    DownloadJobState.PAUSED -> BrowserDownloadState.PAUSED
+                    DownloadJobState.FAILED -> BrowserDownloadState.FAILED
+                    DownloadJobState.DONE -> BrowserDownloadState.INSTALLED
+                    null -> BrowserDownloadState.NOT_DOWNLOADED
+                }
+                val bytes = item?.bytesDone ?: 0L
+                val message = when (state) {
+                    BrowserDownloadState.DOWNLOADING -> "Downloading ${bytes / (1024 * 1024)} / ${artifact.sizeBytes / (1024 * 1024)} MB"
+                    BrowserDownloadState.PAUSED -> "Paused. ${bytes / (1024 * 1024)} MB kept. Tap Resume."
+                    BrowserDownloadState.FAILED -> item?.error?.ifBlank { "Download failed" } ?: "Download failed"
+                    BrowserDownloadState.INSTALLED -> "SHA-256 check passed. Saved for manual import only."
+                    else -> ""
+                }
+                artifact.id to GsiDownloadUi(
+                    artifact = artifact,
+                    state = state,
+                    fraction = if (item?.state == DownloadJobState.DONE) 1f else (bytes.toFloat() / total).coerceIn(0f, 1f),
+                    message = message,
+                    error = item?.error?.takeIf { it.isNotBlank() },
+                )
+            }
         ROMsUiState(
             releases = browser,
             yourImages = local.filter { rom -> installedTags.none { rom.description.contains(it) } },
+            gsiDownloads = gsi,
             isLoading = status.loading,
             loadError = status.error,
             autoVendor = status.autoVendor,
@@ -283,6 +325,23 @@ class ROMsViewModel @Inject constructor(
             download(release)
         }
     }
+
+    fun downloadGsi(artifact: RomArtifact) {
+        val dir = File(context.filesDir, "gsi-downloads").apply { mkdirs() }
+        downloadManager.enqueue(
+            id = gsiItemId(artifact),
+            title = artifact.filename,
+            kind = "GSI image",
+            urls = listOf(artifact.url),
+            dest = File(dir, artifact.filename),
+            sha256 = artifact.sha256,
+            expectedSize = artifact.sizeBytes,
+        )
+    }
+
+    fun pauseGsi(artifact: RomArtifact) = downloadManager.pause(gsiItemId(artifact))
+
+    fun resumeGsi(artifact: RomArtifact) = downloadManager.resume(gsiItemId(artifact))
 
     fun delete(rom: ROMImage) {
         viewModelScope.launch {
@@ -468,5 +527,9 @@ class ROMsViewModel @Inject constructor(
                 _gsiImport.update { it.copy(progress = null, error = e.message ?: "Could not pack that GSI box") }
             }
         }
+    }
+
+    companion object {
+        fun gsiItemId(artifact: RomArtifact): String = "gsi-${artifact.id}"
     }
 }
