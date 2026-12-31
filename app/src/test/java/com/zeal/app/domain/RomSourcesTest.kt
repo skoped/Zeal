@@ -44,13 +44,13 @@ class RomSourcesTest {
         assertThat(RomSourceParser.availableVendor(36)).isNull()
         assertThat(RomSourceParser.bootStateForAvailable(37)).isEqualTo(RomBootState.PAIR_ON_PAPER)
         assertThat(RomSourceParser.bootStateForAvailable(36)).isEqualTo(RomBootState.NEEDS_VENDOR)
-        assertThat(RomSourceParser.compatibleNote(37, "Android 17"))
-            .contains("API 37")
-            .contains("webOS-ports")
-            .contains("has not tested")
-        assertThat(RomSourceParser.compatibleNote(36, "Android 16"))
-            .contains("Cannot pair")
-            .contains("older than API 37")
+        val note17 = RomSourceParser.compatibleNote(37, "Android 17")
+        assertThat(note17).contains("API 37")
+        assertThat(note17).contains("webOS-ports")
+        assertThat(note17).contains("has not tested")
+        val note16 = RomSourceParser.compatibleNote(36, "Android 16")
+        assertThat(note16).contains("Cannot pair")
+        assertThat(note16).contains("older than API 37")
     }
 
     @Test
