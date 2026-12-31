@@ -19,6 +19,7 @@ datastore = "1.2.1"
 coroutines = "1.11.0"
 serialization = "1.11.0"
 okhttp = "5.5.0"
+xz = "1.10"
 # Coil 2.x, legacy io.coil-kt coordinates. Coil 3.x moved to io.coil-kt.coil3
 # with a KMP-first API; migrating is a bigger separate effort.
 coil = "2.7.0"
@@ -82,6 +83,7 @@ kotlinx-serialization = { group = "org.jetbrains.kotlinx", name = "kotlinx-seria
 
 # Networking
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+xz = { group = "org.tukaani", name = "xz", version.ref = "xz" }
 
 # Image loading
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }

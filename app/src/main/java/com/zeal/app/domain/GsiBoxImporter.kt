@@ -126,8 +126,13 @@ class GsiBoxImporter {
                 }
             }
 
-            val description = clean.description.ifBlank {
+            val baseDescription = clean.description.ifBlank {
                 "GSI box packed by Zeal from ${system.name}" + (vendor?.let { " and ${it.name}" } ?: "") + "."
+            }
+            val description = if (pairing != null && !baseDescription.contains("pairs on paper", ignoreCase = true)) {
+                "$baseDescription Pairs on paper, boot not tested."
+            } else {
+                baseDescription
             }
             val boxManifest = GsiBoxManifest(
                 displayName = clean.name,
@@ -201,14 +206,23 @@ class GsiBoxImporter {
         checkCancelled()
         target.delete()
         staged += target
-        val counting = CountingInputStream(source.open())
-        val info = counting.use { input ->
-            RandomAccessFile(target, "rw").use { raf ->
-                ImageReader(source.name, raf, onBytes).read(input)
+        val rawSource = source.open()
+        val decoded = if (source.xz) XzImages.open(rawSource) else rawSource
+        val counting = CountingInputStream(decoded)
+        val info = try {
+            counting.use { input ->
+                RandomAccessFile(target, "rw").use { raf ->
+                    ImageReader(source.name, raf, onBytes).read(input)
+                }
             }
+        } catch (e: IOException) {
+            if (source.xz && e.message?.startsWith(source.name) != true) {
+                throw IOException("Could not unpack ${source.name} as .xz: ${e.message ?: "the file is damaged"}", e)
+            }
+            throw e
         }
         val declaredSize = source.size
-        if (declaredSize != null && counting.count != declaredSize) {
+        if (!source.xz && declaredSize != null && counting.count != declaredSize) {
             throw IOException(
                 "${source.name} is cut short: it should have $declaredSize bytes but ${counting.count} bytes were read.",
             )
@@ -308,11 +322,33 @@ class GsiBoxImporter {
 
     private fun crcOf(bytes: ByteArray): Long = CRC32().apply { update(bytes) }.value
 
-    // Expanded size of an image before reading it: raw size for sparse, file size otherwise.
+    // Expanded size of an image before reading it: raw size for sparse, ext4 declared size when available, file size otherwise.
     private fun expandedSize(source: ImageSource): Long? {
-        val header = source.open().use { RawImages.readHeader(it) }
-        val format = RawImages.validate(source.name, source.size, header)
-        return if (format == ImageFormat.SPARSE) SparseHeader.parse(header).rawSize else source.size
+        val raw = source.open()
+        val stream = if (source.xz) XzImages.open(raw) else raw
+        val header = try {
+            stream.use { RawImages.readHeader(it) }
+        } catch (e: IOException) {
+            if (source.xz) throw IOException("Could not unpack ${source.name} as .xz: ${e.message ?: "the file is damaged"}", e)
+            throw e
+        }
+        val format = RawImages.validate(source.name, if (source.xz) null else source.size, header)
+        return when (format) {
+            ImageFormat.SPARSE -> SparseHeader.parse(header).rawSize
+            ImageFormat.EXT4 -> ext4DeclaredSize(header) ?: if (source.xz) null else source.size
+            else -> if (source.xz) null else source.size
+        }
+    }
+
+    private fun ext4DeclaredSize(header: ByteArray): Long? {
+        if (header.size < 1082) return null
+        val b = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        if ((b.getShort(1080).toInt() and 0xFFFF) != 0xEF53) return null
+        val blocks = b.getInt(1028).toLong() and 0xFFFFFFFFL
+        val logBlockSize = b.getInt(1048)
+        if (logBlockSize !in 0..6) return null
+        val declared = blocks * (1024L shl logBlockSize)
+        return declared.takeIf { it > 0 }
     }
 
     private class CountingInputStream(input: InputStream) : FilterInputStream(input) {

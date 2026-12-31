@@ -192,6 +192,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.kotlinx.serialization)
     implementation(libs.okhttp)
+    implementation(libs.xz)
     implementation(libs.coil.compose)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)

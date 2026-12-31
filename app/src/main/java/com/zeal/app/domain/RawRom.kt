@@ -403,7 +403,7 @@ sealed interface DedupeDecision {
     }
 }
 
-class ImageSource(val name: String, val size: Long?, val open: () -> InputStream)
+class ImageSource(val name: String, val size: Long?, val xz: Boolean = false, val open: () -> InputStream)
 
 data class StoredRom(val id: String, val dir: File, val manifest: RawRomManifest, val reused: Boolean)
 

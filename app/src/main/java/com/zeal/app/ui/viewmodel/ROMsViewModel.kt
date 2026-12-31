@@ -15,6 +15,7 @@ import com.zeal.app.domain.GsiManifest
 import com.zeal.app.domain.GsiManifestParser
 import com.zeal.app.domain.ProvisionProgress
 import com.zeal.app.domain.RomArtifact
+import com.zeal.app.domain.RomSources
 import com.zeal.app.domain.WaydroidRelease
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -82,6 +83,8 @@ data class RawImportUiState(
     val canStart: Boolean get() = system != null && removeOriginals != null && progress == null
 }
 
+data class SavedGsiUi(val artifact: RomArtifact, val file: File, val sizeBytes: Long)
+
 // The dialog that packs a GSI system.img (+ optional vendor.img) and a manifest into a .vrom box
 data class GsiImportUiState(
     val open: Boolean = false,
@@ -93,6 +96,8 @@ data class GsiImportUiState(
     val apiLevel: String = "",
     val abis: String = "arm64-v8a",
     val description: String = "",
+    val systemExpectedSha256: String? = null,
+    val savedGsis: List<SavedGsiUi> = emptyList(),
     val autoVendor: Boolean = true,
     val progress: ProvisionProgress? = null,
     val error: String? = null,
@@ -440,8 +445,63 @@ class ROMsViewModel @Inject constructor(
     val gsiImport: StateFlow<GsiImportUiState> = _gsiImport.asStateFlow()
     private var gsiImportJob: Job? = null
 
+    private fun catalogArtifacts(): List<RomArtifact> = RomSources.groups.flatMap { it.latest + it.older }
+
+    private fun savedGsis(): List<SavedGsiUi> {
+        val dir = File(context.filesDir, "gsi-downloads")
+        return catalogArtifacts().mapNotNull { artifact ->
+            val file = File(dir, artifact.filename)
+            if (file.isFile) SavedGsiUi(artifact, file, file.length()) else null
+        }
+    }
+
+    private fun prefillFor(
+        state: GsiImportUiState,
+        artifact: RomArtifact,
+        source: PickedFile,
+    ): GsiImportUiState {
+        val android = artifact.androidLabel.removePrefix("Android").trim().ifBlank { artifact.androidLabel }
+        val label = "${artifact.romName} ${artifact.version} ${artifact.variant}".trim()
+        return state.copy(
+            system = source,
+            systemExpectedSha256 = artifact.sha256,
+            name = label,
+            androidVersion = android,
+            apiLevel = artifact.apiLevel.toString(),
+            abis = "arm64-v8a",
+            description = "$label, downloaded from the Zeal ROM browser. Pairs on paper, boot not tested.",
+            error = null,
+        )
+    }
+
     fun openGsiImport() {
-        _gsiImport.value = GsiImportUiState(open = true)
+        _gsiImport.value = GsiImportUiState(open = true, savedGsis = savedGsis())
+    }
+
+    fun openGsiImportFor(artifact: RomArtifact) {
+        val file = File(File(context.filesDir, "gsi-downloads"), artifact.filename)
+        val list = savedGsis()
+        if (!file.isFile) {
+            _gsiImport.value = GsiImportUiState(
+                open = true,
+                savedGsis = list,
+                error = "${artifact.filename} is not in Zeal storage. Download it again.",
+            )
+            return
+        }
+        val source = PickedFile(Uri.fromFile(file), file.name, file.length(), localPath = file.absolutePath)
+        _gsiImport.value = prefillFor(GsiImportUiState(open = true, savedGsis = list), artifact, source)
+    }
+
+    fun pickSavedGsi(artifact: RomArtifact) {
+        val file = File(File(context.filesDir, "gsi-downloads"), artifact.filename)
+        val list = savedGsis()
+        if (!file.isFile) {
+            _gsiImport.update { it.copy(savedGsis = list, error = "${artifact.filename} is not in Zeal storage. Download it again.") }
+            return
+        }
+        val source = PickedFile(Uri.fromFile(file), file.name, file.length(), localPath = file.absolutePath)
+        _gsiImport.update { prefillFor(it.copy(savedGsis = list), artifact, source) }
     }
 
     // Also cancels a running pack, its partial files are removed
@@ -453,7 +513,14 @@ class ROMsViewModel @Inject constructor(
     fun pickGsiSystem(uri: Uri) {
         viewModelScope.launch {
             val file = romRepo.describe(uri)
-            _gsiImport.update { it.copy(system = file) }
+            val known = catalogArtifacts().firstOrNull { it.filename == file.name }
+            _gsiImport.update { state ->
+                if (known != null) {
+                    prefillFor(state, known, file)
+                } else {
+                    state.copy(system = file, systemExpectedSha256 = null, error = null)
+                }
+            }
         }
     }
 
@@ -525,6 +592,7 @@ class ROMsViewModel @Inject constructor(
             _gsiImport.update { it.copy(error = e.message ?: "Check the manifest fields.") }
             return
         }
+        val packsVendor = state.vendor != null || state.autoVendor
         _gsiImport.update { it.copy(progress = ProvisionProgress(0f, "Checking ${system.name}"), error = null) }
         gsiImportJob = viewModelScope.launch {
             val result = romRepo.importGsiBox(
@@ -532,11 +600,16 @@ class ROMsViewModel @Inject constructor(
                 system = system,
                 vendor = state.vendor,
                 alsoDownloadVendor = state.autoVendor,
+                expectedSha256 = state.systemExpectedSha256,
             ) { progress ->
                 _gsiImport.update { if (it.progress == null) it else it.copy(progress = progress) }
             }
             result.onSuccess { rom ->
-                _importError.value = "Packed ${rom.displayName} into a .vrom box."
+                _importError.value = if (packsVendor) {
+                    "Packed ${rom.displayName} into a .vrom box. Pairs on paper, boot not tested."
+                } else {
+                    "Packed ${rom.displayName} into a .vrom box."
+                }
                 _gsiImport.value = GsiImportUiState()
             }
             result.onFailure { e ->

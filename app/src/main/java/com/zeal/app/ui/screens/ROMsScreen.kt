@@ -66,6 +66,7 @@ import com.zeal.app.data.repository.PickedFile
 import com.zeal.app.domain.RomArtifact
 import com.zeal.app.domain.RomBootState
 import com.zeal.app.domain.RomGroup
+import com.zeal.app.domain.GsiVendorChooser
 import com.zeal.app.domain.RomSources
 import com.zeal.app.domain.WaydroidRelease
 import com.zeal.app.ui.theme.ZealCard
@@ -96,6 +97,7 @@ fun ROMsScreen(
     onImportRom: (Uri) -> Unit,
     onImportSystemImage: () -> Unit,
     onImportGsi: () -> Unit,
+    onMakeGsiBox: (RomArtifact) -> Unit,
     onDownloadGsi: (RomArtifact) -> Unit,
     onPauseGsi: (RomArtifact) -> Unit,
     onResumeGsi: (RomArtifact) -> Unit,
@@ -212,6 +214,7 @@ fun ROMsScreen(
                     onDownload = onDownloadGsi,
                     onPause = onPauseGsi,
                     onResume = onResumeGsi,
+                    onMakeGsiBox = onMakeGsiBox,
                 )
             }
 
@@ -232,7 +235,7 @@ fun ROMsScreen(
                     Text("Import a downloaded GSI or your own build", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Downloaded GSI files stay in Zeal's app storage. Extract the .img.xz or .zip, then use Make GSI box and label it manually. A GSI box still checks the Waydroid vendor pairing before it can boot.",
+                        "Downloaded GSI files stay in Zeal's app storage. Tap Make GSI box and pick the saved file there, or use the button on a downloaded row. Zeal checks the downloaded SHA-256, unpacks .img.xz on the phone, and stages the .img. A GSI box still checks the Waydroid vendor pairing; a passing pair is shown as pairs on paper, boot not tested.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -423,6 +426,7 @@ private fun GsiGroupCard(
     onDownload: (RomArtifact) -> Unit,
     onPause: (RomArtifact) -> Unit,
     onResume: (RomArtifact) -> Unit,
+    onMakeGsiBox: (RomArtifact) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     ZealCard(
@@ -439,7 +443,7 @@ private fun GsiGroupCard(
         }
         group.latest.forEachIndexed { index, artifact ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), modifier = Modifier.padding(horizontal = 18.dp))
-            GsiArtifactRow(artifact, downloads[artifact.id], onDownload, onPause, onResume)
+            GsiArtifactRow(artifact, downloads[artifact.id], onDownload, onPause, onResume, onMakeGsiBox)
         }
         if (group.older.isNotEmpty()) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -457,7 +461,7 @@ private fun GsiGroupCard(
                 Column {
                     group.older.forEach { artifact ->
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), modifier = Modifier.padding(horizontal = 18.dp))
-                        GsiArtifactRow(artifact, downloads[artifact.id], onDownload, onPause, onResume)
+                        GsiArtifactRow(artifact, downloads[artifact.id], onDownload, onPause, onResume, onMakeGsiBox)
                     }
                 }
             }
@@ -472,6 +476,7 @@ private fun GsiArtifactRow(
     onDownload: (RomArtifact) -> Unit,
     onPause: (RomArtifact) -> Unit,
     onResume: (RomArtifact) -> Unit,
+    onMakeGsiBox: (RomArtifact) -> Unit,
 ) {
     val state = item?.state ?: BrowserDownloadState.NOT_DOWNLOADED
     val warning = artifact.bootState != RomBootState.PAIR_ON_PAPER
@@ -512,11 +517,7 @@ private fun GsiArtifactRow(
                 }
                 BrowserDownloadState.PAUSED, BrowserDownloadState.FAILED ->
                     ZealTonalButton(if (state == BrowserDownloadState.FAILED) "Retry" else "Resume", onClick = { onResume(artifact) }, icon = Icons.Filled.PlayArrow)
-                BrowserDownloadState.INSTALLED -> Icon(
-                    Icons.Filled.CheckCircle,
-                    contentDescription = "Downloaded",
-                    tint = MaterialTheme.colorScheme.tertiary,
-                )
+                BrowserDownloadState.INSTALLED -> ZealTonalButton("Make GSI box", onClick = { onMakeGsiBox(artifact) }, icon = Icons.Outlined.Storage)
                 else -> ZealTonalButton("Download", onClick = { onDownload(artifact) }, icon = Icons.Filled.Download)
             }
         }
@@ -560,7 +561,7 @@ private fun GsiArtifactRow(
         }
         if (state == BrowserDownloadState.INSTALLED) {
             Text(
-                "Manual import: extract this file, then use Make GSI box below.",
+                "Ready. Tap Make GSI box; Zeal checks SHA-256 and unpacks .img.xz before packing.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.tertiary,
             )
@@ -660,6 +661,7 @@ fun RawImageImportDialog(
 fun GsiImportDialog(
     state: GsiImportUiState,
     onPickSystem: (Uri) -> Unit,
+    onPickSaved: (RomArtifact) -> Unit,
     onPickVendor: (Uri) -> Unit,
     onClearVendor: () -> Unit,
     onPickManifest: (Uri) -> Unit,
@@ -678,6 +680,8 @@ fun GsiImportDialog(
     if (!state.open) return
 
     val progress = state.progress
+    val api = state.apiLevel.trim().toIntOrNull()
+    val autoNote = GsiVendorChooser.autoNote(api)
     AlertDialog(
         onDismissRequest = { if (progress == null) onClose() },
         shape = ZealDialogShape,
@@ -695,7 +699,33 @@ fun GsiImportDialog(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 } else {
-                    PickedImageRow("system.img", state.system, "Required", onPick = { systemPicker.launch(arrayOf("*/*")) })
+                    if (state.savedGsis.isNotEmpty()) {
+                        Text("Saved GSI downloads (no file picker needed)", style = MaterialTheme.typography.labelLarge)
+                        state.savedGsis.forEach { saved ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        "${saved.artifact.romName} ${saved.artifact.version} ${saved.artifact.variant}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                    Text(
+                                        "${saved.file.name} · ${saved.sizeBytes / (1024 * 1024)} MB · API ${saved.artifact.apiLevel}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                TextButton(onClick = { onPickSaved(saved.artifact) }) { Text("Use") }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    }
+                    PickedImageRow("system.img", state.system, "Required: saved GSI or .img / .img.xz", onPick = { systemPicker.launch(arrayOf("*/*")) })
                     PickedImageRow(
                         "vendor image (Vendor pairing)",
                         state.vendor,
@@ -706,6 +736,7 @@ fun GsiImportDialog(
                     VendorSwitchRow(
                         checked = state.autoVendor,
                         hasPickedVendor = state.vendor != null,
+                        autoNote = autoNote,
                         onChange = onAutoVendor,
                     )
                     PickedImageRow(
@@ -721,10 +752,14 @@ fun GsiImportDialog(
                     OutlinedTextField(value = state.description, onValueChange = onDescription, label = { Text("Description (optional)") }, modifier = Modifier.fillMaxWidth())
                     Text(
                         "The box is a .vrom with manifest.json, system.img and optional vendor.img. " +
-                            "It stores the SHA-256 of each image. system.img must be ext4 or an Android sparse image of ext4. " +
-                            "With a vendor image, Zeal reads the API levels and ABIs from both images and refuses the pair " +
-                            "unless both are arm64-only, the vendor is Waydroid's MAINLINE vendor, and the GSI is the " +
-                            "same API level or one level newer with the same major version.",
+                            "For a saved download Zeal checks the file SHA-256 before packing and unpacks .img.xz " +
+                            "on the phone into a staged system.img. The image must be an ext4 or Android sparse ext4 image; " +
+                            "other formats get a clear error. With a vendor image, Zeal reads the API levels and ABIs from " +
+                            "both images and refuses the pair unless both are arm64-v8a only, the vendor is a Waydroid vendor " +
+                            "(brand and board platform waydroid), and the GSI API equals the vendor SDK or is one level newer " +
+                            "in the same major version (for example 33/34 or 37/38). A passing pair is shown as " +
+                            "\"pairs on paper, boot not tested\". Android 16 (API 36) cannot pair with the API 37 " +
+                            "webOS-ports vendor because the GSI is older than the vendor.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -742,7 +777,12 @@ fun GsiImportDialog(
 }
 
 @Composable
-private fun VendorSwitchRow(checked: Boolean, hasPickedVendor: Boolean, onChange: (Boolean) -> Unit) {
+private fun VendorSwitchRow(
+    checked: Boolean,
+    hasPickedVendor: Boolean,
+    onChange: (Boolean) -> Unit,
+    autoNote: String = "On by default. Uses the MAINLINE arm64_only vendor from the Waydroid OTA.",
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -754,7 +794,7 @@ private fun VendorSwitchRow(checked: Boolean, hasPickedVendor: Boolean, onChange
                 if (hasPickedVendor) {
                     "A vendor image is picked, so Zeal uses that file."
                 } else {
-                    "On by default. Uses the MAINLINE arm64_only vendor from the Waydroid OTA."
+                    autoNote
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

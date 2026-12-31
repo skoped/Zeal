@@ -15,7 +15,10 @@ import com.zeal.app.domain.OtaManifest
 import com.zeal.app.domain.WaydroidOta
 import com.zeal.app.domain.GsiManifest
 import com.zeal.app.domain.GsiManifestParser
+import com.zeal.app.domain.GsiVendorChoice
+import com.zeal.app.domain.GsiVendorChooser
 import com.zeal.app.domain.ImageSource
+import com.zeal.app.domain.XzImages
 import com.zeal.app.domain.ProvisionProgress
 import com.zeal.app.domain.RawRomStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -42,7 +45,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-data class PickedFile(val uri: Uri, val name: String, val size: Long?)
+data class PickedFile(val uri: Uri, val name: String, val size: Long?, val localPath: String? = null)
 
 data class RawImportResult(val rom: ROMImage, val message: String)
 
@@ -75,26 +78,47 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
         rom.description.contains("[system-sha256=$systemSha256]") && rom.localPath?.let { File(it).isFile } == true
     }
 
-    /** Downloads the newest MAINLINE arm64 vendor zip through DownloadManager and returns the verified file. */
-    private suspend fun downloadWaydroidVendor(onProgress: (ProvisionProgress) -> Unit): File {
-        val request = Request.Builder().url(WaydroidOta.VENDOR_OTA_URL).header("User-Agent", "Zeal").build()
-        val body = httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("Vendor manifest HTTP ${response.code}")
-            response.body.string()
+    /** Downloads the selected Waydroid arm64 vendor zip through DownloadManager and returns the verified file. */
+    private suspend fun downloadWaydroidVendor(
+        choice: GsiVendorChoice,
+        onProgress: (ProvisionProgress) -> Unit,
+    ): File {
+        val urls: List<String>
+        val sha256: String
+        val sizeBytes: Long
+        if (choice.url != null && choice.sha256 != null && choice.sizeBytes != null) {
+            urls = DownloadMirrors.candidates(choice.url)
+            sha256 = choice.sha256
+            sizeBytes = choice.sizeBytes
+        } else {
+            val request = Request.Builder().url(choice.url ?: WaydroidOta.VENDOR_OTA_URL).header("User-Agent", "Zeal").build()
+            val body = httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("Vendor manifest HTTP ${response.code}")
+                response.body.string()
+            }
+            val meta = OtaManifest.parse(body)
+            urls = DownloadMirrors.candidates(meta.url)
+            sha256 = meta.sha256
+            sizeBytes = meta.sizeBytes
         }
-        val meta = OtaManifest.parse(body)
-        val dest = File(context.filesDir, "waydroid-downloads/vendor-mainline.zip").apply { parentFile?.mkdirs() }
-        onProgress(ProvisionProgress(0f, "Downloading matching Waydroid vendor image…"))
+        val dest = File(context.filesDir, "waydroid-downloads/${choice.filename}").apply { parentFile?.mkdirs() }
+        onProgress(ProvisionProgress(0f, "Downloading ${choice.label} vendor image…"))
         val id = downloadManager.enqueue(
-            id = "waydroid-mainline-vendor",
-            title = "Waydroid MAINLINE vendor image",
+            id = "waydroid-${choice.id}-vendor",
+            title = "Waydroid ${choice.label} vendor image",
             kind = "vendor image",
-            urls = DownloadMirrors.candidates(meta.url),
+            urls = urls,
             dest = dest,
-            sha256 = meta.sha256,
-            expectedSize = meta.sizeBytes,
+            sha256 = sha256,
+            expectedSize = sizeBytes,
         )
-        return downloadManager.await(id).getOrThrow()
+        val file = downloadManager.await(id).getOrThrow()
+        if (!file.isFile || !hashFile(file).equals(sha256, ignoreCase = true)) {
+            downloadManager.remove(id)
+            file.delete()
+            throw IOException("Vendor image SHA-256 check failed for ${choice.filename}. Try again.")
+        }
+        return file
     }
 
     // Every ROM download goes through the DownloadManager, which reuses ResumableDownloader.
@@ -179,7 +203,7 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
             val vendorSource = when {
                 vendor != null -> source(vendor)
                 alsoDownloadVendor -> {
-                    val zip = downloadWaydroidVendor(onProgress)
+                    val zip = downloadWaydroidVendor(GsiVendorChooser.mainline(), onProgress)
                     val extracted = CatalogArchive.extractImage(zip, File(tempDir, "vendor.img"))
                     ImageSource("vendor.img", extracted.size) { FileInputStream(extracted.file) }
                 }
@@ -256,6 +280,7 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
         system: PickedFile,
         vendor: PickedFile?,
         alsoDownloadVendor: Boolean = true,
+        expectedSha256: String? = null,
         onProgress: (ProvisionProgress) -> Unit,
     ): Result<ROMImage> = withContext(Dispatchers.IO) {
         val cleaned = try {
@@ -263,15 +288,38 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
         } catch (e: Exception) {
             return@withContext Result.failure(e)
         }
+        if (expectedSha256 != null) {
+            val actual = try {
+                hashPickedFile(system)
+            } catch (e: Exception) {
+                return@withContext Result.failure(e)
+            }
+            if (!actual.equals(expectedSha256, ignoreCase = true)) {
+                return@withContext Result.failure(
+                    IOException("SHA-256 check failed for ${system.name}. Download it again before making a GSI box."),
+                )
+            }
+        }
         val id = "gsi-${UUID.randomUUID()}"
         val out = File(romsDir, "$id.vrom")
         val tmpDir = File(romsDir, ".$id.importing")
         try {
+            val choice = if (vendor == null && alsoDownloadVendor) {
+                GsiVendorChooser.forApi(cleaned.apiLevel) ?: return@withContext Result.failure(
+                    IOException(
+                        "No available Waydroid vendor can pair with GSI API ${cleaned.apiLevel}. " +
+                            "Android 16 (API 36) is older than the API 37 webOS-ports vendor. " +
+                            "Pick a matching vendor image or turn off the auto vendor switch.",
+                    ),
+                )
+            } else {
+                null
+            }
             val vendorSource = when {
                 vendor != null -> source(vendor)
-                alsoDownloadVendor -> {
-                    val zip = downloadWaydroidVendor(onProgress)
-                    ImageSource("vendor-mainline.zip", zip.length()) { FileInputStream(zip) }
+                choice != null -> {
+                    val zip = downloadWaydroidVendor(choice, onProgress)
+                    ImageSource(choice.filename, zip.length()) { FileInputStream(zip) }
                 }
                 else -> null
             }
@@ -297,8 +345,35 @@ class ROMRepository @Inject constructor(@ApplicationContext private val context:
         }
     }
 
-    private fun source(file: PickedFile) = ImageSource(file.name, file.size) {
-        context.contentResolver.openInputStream(file.uri) ?: error("Could not open ${file.name}")
+    private fun source(file: PickedFile) = ImageSource(
+        name = file.name,
+        size = file.size,
+        xz = XzImages.looksCompressed(file.name),
+    ) {
+        val local = file.localPath
+        if (local != null) {
+            FileInputStream(local)
+        } else {
+            context.contentResolver.openInputStream(file.uri) ?: error("Could not open ${file.name}")
+        }
+    }
+
+    private fun hashPickedFile(file: PickedFile): String {
+        val local = file.localPath
+        if (local != null) {
+            val stored = File(local)
+            if (!stored.isFile) throw IOException("${file.name} is missing from Zeal storage. Download it again.")
+            return hashFile(stored)
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        val input = context.contentResolver.openInputStream(file.uri)
+            ?: throw IOException("Could not open ${file.name}")
+        input.use { stream ->
+            val buf = ByteArray(BUFFER_SIZE)
+            var read: Int
+            while (stream.read(buf).also { read = it } != -1) digest.update(buf, 0, read)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun deleteDocument(uri: Uri): Boolean =

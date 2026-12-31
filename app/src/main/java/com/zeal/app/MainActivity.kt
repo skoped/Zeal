@@ -226,6 +226,7 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
                 GsiImportDialog(
                     state = gsiImport,
                     onPickSystem = vm::pickGsiSystem,
+                    onPickSaved = vm::pickSavedGsi,
                     onPickVendor = vm::pickGsiVendor,
                     onClearVendor = vm::clearGsiVendor,
                     onPickManifest = vm::pickGsiManifest,
@@ -250,6 +251,7 @@ fun WayondroidApp(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit
                     onImportRom = vm::importLocalRom,
                     onImportSystemImage = vm::openRawImport,
                     onImportGsi = vm::openGsiImport,
+                    onMakeGsiBox = vm::openGsiImportFor,
                     onDownloadGsi = vm::downloadGsi,
                     onPauseGsi = vm::pauseGsi,
                     onResumeGsi = vm::resumeGsi,

@@ -2,6 +2,7 @@ package com.zeal.app.domain
 
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -15,6 +16,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.tukaani.xz.LZMA2Options
+import org.tukaani.xz.XZOutputStream
 
 private const val BLOCK = 4096
 
@@ -102,8 +105,14 @@ class GsiBoxImporterTest {
         return b.array()
     }
 
-    private fun source(name: String, data: ByteArray, size: Long? = data.size.toLong()) =
-        ImageSource(name, size) { ByteArrayInputStream(data) }
+    private fun source(name: String, data: ByteArray, size: Long? = data.size.toLong(), xz: Boolean = false) =
+        ImageSource(name, size, xz) { ByteArrayInputStream(data) }
+
+    private fun xz(data: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream()
+        XZOutputStream(out, LZMA2Options()).use { it.write(data) }
+        return out.toByteArray()
+    }
 
     private fun runImport(
         system: ImageSource,
@@ -362,5 +371,91 @@ class GsiBoxImporterTest {
         assertThat(cancelled).isNotNull()
         assertThat(output.exists()).isFalse()
         assertThat(work.list()).isEmpty()
+    }
+
+    @Test
+    fun `xz system image is unpacked and packed with API 37 webOS vendor pairing`() {
+        val systemProps = """
+            ro.product.cpu.abi=arm64-v8a
+            ro.product.cpu.abilist=arm64-v8a
+            ro.product.cpu.abilist32=
+            ro.build.version.sdk=37
+            ro.build.version.release=17
+            ro.build.fingerprint=google/pixelos/gsiphr:17/UP1A/1:userdebug/test-keys
+        """.trimIndent()
+        val vendorProps = """
+            ro.product.vendor.brand=waydroid
+            ro.product.vendor.manufacturer=Waydroid
+            ro.board.platform=waydroid
+            ro.vendor.build.version.sdk=37
+            ro.vendor.build.version.release=17
+            ro.vendor.product.cpu.abilist=arm64-v8a
+            ro.vendor.product.cpu.abilist32=
+            ro.vendor.product.cpu.abi=arm64-v8a
+            ro.vendor.build.fingerprint=google/tangorpro/waydroid_arm64_only:17/UP1A/1:userdebug/test-keys
+        """.trimIndent()
+        val system = ext4(blocks = 8, seed = 3, props = systemProps)
+        val vendor = ext4(blocks = 4, seed = 4, props = vendorProps)
+        val compressed = xz(system)
+        val manifest17 = GsiManifest(
+            name = "PixelOS 17.0 QPR2 GAPPS",
+            androidVersion = "17",
+            apiLevel = 37,
+            abis = listOf("arm64-v8a"),
+            description = "PixelOS from the Zeal ROM browser.",
+        )
+
+        runImport(
+            source("PixelOS-17.0-GSI.img.xz", compressed, xz = true),
+            source("vendor.img", vendor),
+            manifest = manifest17,
+        )
+
+        val contents = entries(output)
+        assertThat(contents.getValue("system.img")).isEqualTo(system)
+        assertThat(contents.getValue("vendor.img")).isEqualTo(vendor)
+        val parsed = GsiBoxImporter.parseBoxManifest(String(contents.getValue("manifest.json"), Charsets.UTF_8))
+        assertThat(parsed.sha256["system.img"]).isEqualTo(sha256(system))
+        assertThat(parsed.pairing?.rule).isEqualTo("equal-sdk")
+        assertThat(parsed.pairing?.gsiSdk).isEqualTo(37)
+        assertThat(parsed.pairing?.vendorSdk).isEqualTo(37)
+        assertThat(parsed.pairing?.bootTested).isFalse()
+        assertThat(parsed.description).contains("Pairs on paper, boot not tested")
+    }
+
+    @Test
+    fun `xz compressed non ext4 and damaged xz files give clear errors`() {
+        val erofsError = assertThrows(IOException::class.java) {
+            runImport(source("system.img.xz", xz(erofs()), xz = true))
+        }
+        assertThat(erofsError).hasMessageThat().contains("EROFS")
+        assertThat(output.exists()).isFalse()
+
+        val damaged = assertThrows(IOException::class.java) {
+            runImport(source("system.img.xz", "not xz data".toByteArray(), xz = true))
+        }
+        assertThat(damaged).hasMessageThat().contains("Could not unpack system.img.xz as .xz")
+        assertThat(output.exists()).isFalse()
+        assertThat(work.list()).isEmpty()
+    }
+
+    @Test
+    fun `auto vendor choice uses API 37 webOS vendor for API 37 and MAINLINE for old GSI`() {
+        val webos = GsiVendorChooser.forApi(37)
+        assertThat(webos?.id).isEqualTo("webos-24.2")
+        assertThat(webos?.apiLevel).isEqualTo(37)
+        assertThat(webos?.sizeBytes).isEqualTo(96_217_267L)
+        assertThat(webos?.sha256)
+            .isEqualTo("a994e01ff540608b07499ecd32f494c8f7d2219b1a21b82ed268d548500ea270")
+        assertThat(webos?.url)
+            .isEqualTo("https://github.com/webOS-ports/waydroid-images/releases/download/lineage-24.2-20261230/lineage-24.2-20261230-waydroid_arm64_only-vendor.zip")
+        assertThat(GsiVendorChooser.forApi(38)?.id).isEqualTo("webos-24.2")
+        assertThat(GsiVendorChooser.forApi(34)?.id).isEqualTo("mainline")
+        assertThat(GsiVendorChooser.forApi(33)?.id).isEqualTo("mainline")
+        assertThat(GsiVendorChooser.forApi(36)).isNull()
+        assertThat(GsiVendorChooser.forApi(32)).isNull()
+        assertThat(GsiVendorChooser.autoNote(37)).contains("webOS-ports")
+        assertThat(GsiVendorChooser.autoNote(33)).contains("MAINLINE")
+        assertThat(GsiVendorChooser.autoNote(36)).contains("No available vendor")
     }
 }

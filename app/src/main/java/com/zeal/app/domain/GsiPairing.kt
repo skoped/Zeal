@@ -23,6 +23,7 @@ data class PairingRecord(
     val vendorBrand: String = "",
     val vendorPlatform: String = "",
     val vendorVndk: String = "",
+    val bootTested: Boolean = false,
 )
 
 class PairingException(message: String) : IOException(message)
@@ -276,6 +277,7 @@ object GsiPairing {
             vendorBrand = vendor.brand,
             vendorPlatform = vendor.platform,
             vendorVndk = vendor.vndk,
+            bootTested = false,
         )
     }
 
