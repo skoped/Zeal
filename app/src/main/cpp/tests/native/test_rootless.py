@@ -429,6 +429,7 @@ def main():
     check(ok and text == "stopped", "stop: " + text)
     check(wait_for(lambda: not alive(orphan)), "orphaned guest killed")
 
+    # GPU abort: the failure report must keep the signal and stderr
     print("[GPU abort, diagnostics]")
     ok, text = h.call("start", name, inst, "graphics=gfxstream")
     check(ok, "gpu start: " + text)
