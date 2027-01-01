@@ -155,13 +155,14 @@ bool create_sparse_file(const std::string& path, uint64_t size_bytes) {
 
 bool copy_file_sparse(const std::string& src, const std::string& dst,
                       const std::function<void(uint64_t)>& progress) {
+    int saved_errno = 0;
     int in = open(src.c_str(), O_RDONLY | O_CLOEXEC);
     if (in < 0) { VINE_LOGE_ERRNO(("copy: open(" + src + ")").c_str()); return false; }
     struct stat st{};
-    if (fstat(in, &st) != 0) { close(in); return false; }
+    if (fstat(in, &st) != 0) { saved_errno = errno; close(in); errno = saved_errno; return false; }
 
     int out = open(dst.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (out < 0) { VINE_LOGE_ERRNO(("copy: open(" + dst + ")").c_str()); close(in); return false; }
+    if (out < 0) { VINE_LOGE_ERRNO(("copy: open(" + dst + ")").c_str()); saved_errno = errno; close(in); errno = saved_errno; return false; }
 
     const off_t total = st.st_size;
     std::vector<char> buf(1 << 20);
@@ -176,19 +177,19 @@ bool copy_file_sparse(const std::string& src, const std::string& dst,
             if (errno == EINVAL || errno == EOPNOTSUPP) { // filesystem can't report holes, copy everything
                 data = pos;
                 lseek(in, pos, SEEK_SET);
-            } else { ok = false; break; }
+            } else { saved_errno = errno; ok = false; break; }
         }
         off_t hole = lseek(in, data, SEEK_HOLE);
         if (hole < 0) hole = total;
-        if (lseek(in, data, SEEK_SET) < 0 || lseek(out, data, SEEK_SET) < 0) { ok = false; break; }
+        if (lseek(in, data, SEEK_SET) < 0 || lseek(out, data, SEEK_SET) < 0) { saved_errno = errno; ok = false; break; }
 
         off_t remaining = hole - data;
         while (remaining > 0) {
             ssize_t want = (ssize_t)std::min<off_t>(remaining, (off_t)buf.size());
             ssize_t n = read(in, buf.data(), (size_t)want);
-            if (n < 0) { if (errno == EINTR) continue; ok = false; break; }
+            if (n < 0) { if (errno == EINTR) continue; saved_errno = errno; ok = false; break; }
             if (n == 0) { remaining = 0; break; }
-            if (!write_all(out, buf.data(), (size_t)n)) { ok = false; break; }
+            if (!write_all(out, buf.data(), (size_t)n)) { saved_errno = errno; ok = false; break; }
             remaining -= n;
             copied += (uint64_t)n;
             if (progress) progress(copied);
@@ -196,10 +197,13 @@ bool copy_file_sparse(const std::string& src, const std::string& dst,
         pos = hole;
     }
 
-    if (ok && ftruncate(out, total) != 0) ok = false; // restores trailing hole and the exact apparent size
+    if (ok && ftruncate(out, total) != 0) { saved_errno = errno; ok = false; } // restores trailing hole and the exact apparent size
     close(in);
-    if (close(out) != 0) ok = false;
-    if (!ok) unlink(dst.c_str());
+    if (close(out) != 0 && ok) { saved_errno = errno; ok = false; }
+    if (!ok) {
+        unlink(dst.c_str());
+        errno = saved_errno ? saved_errno : EIO;
+    }
     return ok;
 }
 

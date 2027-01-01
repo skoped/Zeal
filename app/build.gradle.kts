@@ -232,3 +232,13 @@ for ((abi, scriptAbi) in listOf("arm64-v8a" to "aarch64")) {
     }
     tasks.named("preBuild") { dependsOn(buildTawcroot) }
 }
+
+// Waydroid prebuilt libs copied into the guest at rootfs prep (libwaydroid_libhidlbase.so, libwaydroid_task_service.so).
+// They are not built here; fetch and SHA-256 check them so every APK bundles them.
+val fetchWaydroidLibs = tasks.register<Exec>("fetchWaydroidLibs") {
+    workingDir = rootProject.projectDir
+    commandLine("bash", "scripts/rootless/fetch-waydroid-libs.sh")
+    outputs.file("$projectDir/src/main/jniLibs/arm64-v8a/libwaydroid_libhidlbase.so")
+    outputs.file("$projectDir/src/main/jniLibs/arm64-v8a/libwaydroid_task_service.so")
+}
+tasks.named("preBuild") { dependsOn(fetchWaydroidLibs) }

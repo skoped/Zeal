@@ -59,11 +59,26 @@ bool write_mode(const std::string& path, const std::string& text, mode_t mode, s
 }
 
 bool copy_mode(const std::string& src, const std::string& dst, mode_t mode, std::string* error) {
+    struct stat st{};
+    if (stat(src.c_str(), &st) != 0) {
+        const int e = errno;
+        const size_t slash = src.find_last_of('/');
+        const std::string name = slash == std::string::npos ? src : src.substr(slash + 1);
+        return fail(error, "source file is missing: " + src + " (" + strerror(e) + ", errno " +
+                               std::to_string(e) + "); this build has no " + name);
+    }
+    if (!S_ISREG(st.st_mode)) return fail(error, "source is not a regular file: " + src);
     const std::string tmp = dst + ".tmp";
-    if (!copy_file_sparse(src, tmp)) return fail(error, "could not copy " + src);
+    if (!copy_file_sparse(src, tmp)) {
+        const int e = errno;
+        return fail(error, "could not copy " + src + " to " + dst + " (" + strerror(e) + ", errno " +
+                               std::to_string(e) + ")");
+    }
     if (chmod(tmp.c_str(), mode) != 0 || rename(tmp.c_str(), dst.c_str()) != 0) {
+        const int e = errno;
         unlink(tmp.c_str());
-        return fail_errno(error, "install " + dst);
+        return fail(error, "could not install " + dst + " (" + strerror(e) + ", errno " +
+                               std::to_string(e) + ")");
     }
     return true;
 }

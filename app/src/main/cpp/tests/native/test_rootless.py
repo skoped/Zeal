@@ -445,6 +445,23 @@ def main():
     check("GPU exit: code=134 signal=6 (SIGABRT)" in saved and "GFXSTREAM: No physical devices available." in saved,
           "failure.log saved GPU status and stderr")
 
+    print("[missing shared library]")
+    name_missing = "bbbbbbbb-4567-89ef-0123-456789abcdef"
+    inst_missing = os.path.join(base, name_missing)
+    os.makedirs(inst_missing)
+    build_images(top, inst_missing)
+    task_lib = os.path.join(lib, "libwaydroid_task_service.so")
+    os.rename(task_lib, task_lib + ".hidden")
+    try:
+        ok, text = h.call("start", name_missing, inst_missing)
+        check(ok, "missing lib start accepted: " + text)
+        ev = h.wait_state(name_missing, "error")
+        check(ev is not None and "Stage failed (prepare rootfs)" in ev[3] and
+              "source file is missing" in ev[3] and "libwaydroid_task_service.so" in ev[3] and
+              "errno 2" in ev[3], "missing source reported with errno: " + str(ev))
+    finally:
+        os.rename(task_lib + ".hidden", task_lib)
+
     print("[restart keeps the rootfs, init crash]")
     marker = os.path.join(R, "system/kept")
     open(marker, "w").write("x")
