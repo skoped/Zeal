@@ -87,4 +87,15 @@ class GsiDiagnosticsTest {
     fun `host note is absent when host probe is normal`() {
         assertThat(RootlessHostNote.fromReport("unshare=1\nunshare_errno=0\nbinderfs=1\n")).isNull()
     }
+
+    @Test
+    fun `host note stays on init failures only, not GPU aborts`() {
+        val note = RootlessHostNote.NOTE_BOTH
+        val gpu = "Stage failed (GPU): the GPU server aborted with SIGABRT (exit 134, signal 6). Open diagnostics and copy the full log for the developer."
+        assertThat(RootlessHostNote.appliesToFailure(gpu)).isFalse()
+        assertThat(RootlessHostNote.withHostNote(gpu, note)).isEqualTo(gpu)
+        val init = "Stage failed (init): Android stopped (init exited with 139)"
+        assertThat(RootlessHostNote.appliesToFailure(init)).isTrue()
+        assertThat(RootlessHostNote.withHostNote(init, note)).isEqualTo("$init\n\n$note")
+    }
 }

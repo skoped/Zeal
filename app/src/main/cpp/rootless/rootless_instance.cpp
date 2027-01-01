@@ -423,6 +423,8 @@ bool Instance::start(std::string* error) {
     booted_ = false;
     init_exit_code_ = -1;
     init_signal_ = 0;
+    gpu_exit_code_ = -1;
+    gpu_signal_ = 0;
     unlink((layout_.logs + "/failure.log").c_str());
     unlink((layout_.logs + "/failed-kmsg.log").c_str());
     const std::string log_path = layout_.logs + "/prepare.log";
@@ -659,7 +661,15 @@ void Instance::poll() {
     }
     if (exited(kumquat_pid_, &code)) {
         kumquat_pid_ = -1;
-        return fail("Stage failed (GPU): the GPU server exited (" + std::to_string(code) + ")");
+        gpu_exit_code_ = code;
+        gpu_signal_ = code > 128 ? code - 128 : 0;
+        if (gpu_signal_ > 0) {
+            return fail("Stage failed (GPU): the GPU server aborted with " + std::string(signal_name(gpu_signal_)) +
+                        " (exit " + std::to_string(code) + ", signal " + std::to_string(gpu_signal_) +
+                        "). Open diagnostics and copy the full log for the developer.");
+        }
+        return fail("Stage failed (GPU): the GPU server exited (" + std::to_string(code) +
+                    "). Open diagnostics and copy the full log for the developer.");
     }
     if (exited(pulse_pid_, nullptr)) pulse_pid_ = -1; // the guest goes on without sound
     if (exited(camera_pid_, nullptr)) camera_pid_ = -1; // the guest goes on without camera
@@ -1064,14 +1074,21 @@ std::string Instance::diagnostics() const {
             out += " signal=" + std::to_string(init_signal_) + " (" + signal_name(init_signal_) + ")";
         out += "\n";
     }
+    if (gpu_exit_code_ >= 0) {
+        out += "GPU exit: code=" + std::to_string(gpu_exit_code_);
+        if (gpu_signal_ > 0)
+            out += " signal=" + std::to_string(gpu_signal_) + " (" + signal_name(gpu_signal_) + ")";
+        out += "\n";
+    }
     out += "Instance: " + layout_.work + "\n";
     const std::pair<const char*, size_t> logs[] = {
-        {"prepare.log", 20}, {"init.log", 160}, {"binderd.log", 30}, {"vine_wl.log", 20}, {"vine_pulse.log", 10}, {"vine_camera.log", 10}, {"vine_kumquat.log", 20}};
+        {"prepare.log", 20}, {"init.log", 160}, {"binderd.log", 30}, {"vine_wl.log", 20}, {"vine_pulse.log", 10}, {"vine_camera.log", 10}, {"vine_kumquat.log", 60}};
     for (const auto& [name, lines] : logs) {
         const std::string t = tail_file(layout_.logs + "/" + name, lines);
         if (t.empty()) continue;
         out += std::string("\n--- ") + name;
         if (strcmp(name, "init.log") == 0) out += " (init output, last lines)";
+        if (strcmp(name, "vine_kumquat.log") == 0) out += " (GPU server stderr, last lines)";
         out += "\n" + t;
     }
     std::string kmsg = tail_file(layout_.rootfs + "/dev/kmsg", 120);

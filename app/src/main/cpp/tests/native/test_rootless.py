@@ -82,6 +82,13 @@ FAKE_PULSE = """#!/bin/sh
 exec sleep 1000
 """
 
+# A GPU server that writes a fatal line to stderr, then aborts like gfxstream
+FAKE_KUMQUAT = """#!/bin/sh
+echo "GFXSTREAM: No physical devices available." >&2
+sleep 0.1
+kill -ABRT $$
+"""
+
 # vine_wl: makes the vinefb file, records input lines next to it
 FAKE_WL = r"""#!/usr/bin/env python3
 import os, socket, sys
@@ -184,6 +191,9 @@ def build_libs(lib):
     write_exec(os.path.join(lib, "libtawcroot.so"), FAKE_TAWCROOT)
     write_exec(os.path.join(lib, "libbinderd.so"), FAKE_BINDERD)
     write_exec(os.path.join(lib, "libvine_pulse.so"), FAKE_PULSE)
+    write_exec(os.path.join(lib, "libvine_kumquat.so"), FAKE_KUMQUAT)
+    write_exec(os.path.join(lib, "libgfxstream_backend.so"), "stub\\n")
+    write_exec(os.path.join(lib, "libvine_vk_gfxstream.so"), "stub\\n")
     write_exec(os.path.join(lib, "libvine_wl.so"), FAKE_WL)
     write_exec(os.path.join(lib, "libvine_lmkd.so"), "#!/bin/sh\n# lmkd\n")
     write_exec(os.path.join(lib, "libvine_vold_shim.so"), "vold shim\n")
@@ -418,6 +428,21 @@ def main():
     ok, text = h.call("stop", name)
     check(ok and text == "stopped", "stop: " + text)
     check(wait_for(lambda: not alive(orphan)), "orphaned guest killed")
+
+    print("[GPU abort, diagnostics]")
+    ok, text = h.call("start", name, inst, "graphics=gfxstream")
+    check(ok, "gpu start: " + text)
+    ev = h.wait_state(name, "error")
+    check(ev is not None and "Stage failed (GPU)" in ev[3] and "134" in ev[3] and "SIGABRT" in ev[3],
+          "GPU abort reported: " + str(ev))
+    ok, text = h.call("diag", name)
+    check(ok and "GPU exit: code=134 signal=6 (SIGABRT)" in text, "diag keeps GPU exit status: " + text[-600:])
+    check("GFXSTREAM: No physical devices available." in text, "diag keeps GPU stderr: " + text[-600:])
+    check("GPU server stderr" in text, "diag labels GPU log: " + text[-600:])
+    fail_log = os.path.join(W, "logs/failure.log")
+    saved = read(fail_log)
+    check("GPU exit: code=134 signal=6 (SIGABRT)" in saved and "GFXSTREAM: No physical devices available." in saved,
+          "failure.log saved GPU status and stderr")
 
     print("[restart keeps the rootfs, init crash]")
     marker = os.path.join(R, "system/kept")

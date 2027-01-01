@@ -100,6 +100,8 @@ private:
     int input_fd_ = -1;
     int init_exit_code_ = -1;
     int init_signal_ = 0;
+    int gpu_exit_code_ = -1;
+    int gpu_signal_ = 0;
     std::string lock_path_;
     bool lock_held_ = false;
 };

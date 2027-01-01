@@ -44,4 +44,13 @@ object RootlessHostNote {
     }
 
     fun fromReport(raw: String): String? = forProbe(parse(raw))
+
+    // The host sentence is only about init setup; never put it on a GPU or boot failure.
+    fun appliesToFailure(reason: String?): Boolean =
+        reason != null && (reason.contains("Stage failed (init)") || reason.contains("init exited"))
+
+    fun withHostNote(reason: String, hostNote: String?): String {
+        if (!appliesToFailure(reason) || hostNote.isNullOrBlank()) return reason
+        return "$reason\n\n$hostNote"
+    }
 }

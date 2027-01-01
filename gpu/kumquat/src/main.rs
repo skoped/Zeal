@@ -14,6 +14,7 @@ use std::ffi::CStr;
 use std::os::raw::c_int;
 
 use kumquat_virtio::kumquat::KumquatBuilder;
+use kumquat_virtio::rutabaga_gfx::RutabagaDebugHandler;
 
 #[repr(C)]
 struct NativeHandle {
@@ -154,6 +155,17 @@ fn main() {
     let _ = kumquat_virtio::rutabaga_gfx::set_ahb_export_callback(ahb_export);
     let _ = std::fs::remove_file(&socket);
     let mut kumquat = match KumquatBuilder::new()
+        // Send gfxstream's log, including GFXSTREAM_FATAL, to stderr so it
+        // lands in vine_kumquat.log before gfxstream aborts the process.
+        .set_debug_handler(Some(RutabagaDebugHandler::new(|debug| {
+            let kind = match debug.debug_type {
+                1 => "error",
+                2 => "warning",
+                _ => "info",
+            };
+            let msg = unsafe { CStr::from_ptr(debug.message) }.to_string_lossy();
+            eprintln!("vine_kumquat: gfxstream {}: {}", kind, msg);
+        })))
         .set_capset_names("gfxstream-vulkan".into())
         // Needs /dev/udmabuf, which apps may not open; FATAL when it fails
         .set_renderer_features("VulkanAllocateHostVisibleAsUdmabuf:disabled".into())

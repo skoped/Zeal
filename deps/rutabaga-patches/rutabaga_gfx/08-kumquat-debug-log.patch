@@ -1,0 +1,115 @@
+diff --git a/kumquat/server/src/kumquat.rs b/kumquat/server/src/kumquat.rs
+index ca03272..aeeb67b 100644
+--- a/kumquat/server/src/kumquat.rs
++++ b/kumquat/server/src/kumquat.rs
+@@ -17,6 +17,7 @@ use mesa3d_util::OwnedDescriptor;
+ use mesa3d_util::Tube;
+ use mesa3d_util::WaitContext;
+ use mesa3d_util::WaitTimeout;
++use rutabaga_gfx::RutabagaDebugHandler;
+ use rutabaga_gfx::ResourceCreate3D;
+ use rutabaga_gfx::Transfer3D;
+ 
+@@ -52,6 +53,7 @@ pub struct Kumquat {
+     kumquat_gpu_opt: Option<KumquatGpu>,
+     capset_names: String,
+     renderer_features: String,
++    debug_handler: Option<RutabagaDebugHandler>,
+     gpu_listener_opt: Option<Listener>,
+     gralloc_listener_opt: Option<Listener>,
+     connections: Map<u64, KumquatConnection>,
+@@ -63,6 +65,7 @@ impl Kumquat {
+             self.kumquat_gpu_opt = Some(KumquatGpu::new(
+                 self.capset_names.clone(),
+                 self.renderer_features.clone(),
++                self.debug_handler.clone(),
+             )?);
+         }
+         Ok(())
+@@ -164,6 +167,7 @@ impl Kumquat {
+                                     self.kumquat_gpu_opt = Some(KumquatGpu::new(
+                                         self.capset_names.clone(),
+                                         self.renderer_features.clone(),
++                                        self.debug_handler.clone(),
+                                     )?);
+                                 }
+                                 self.connection_id += 1;
+@@ -286,6 +290,7 @@ pub struct KumquatBuilder {
+     gpu_socket_opt: Option<String>,
+     gralloc_socket_opt: Option<String>,
+     renderer_features_opt: Option<String>,
++    debug_handler: Option<RutabagaDebugHandler>,
+ }
+ 
+ impl KumquatBuilder {
+@@ -295,6 +300,7 @@ impl KumquatBuilder {
+             gpu_socket_opt: None,
+             gralloc_socket_opt: None,
+             renderer_features_opt: None,
++            debug_handler: None,
+         }
+     }
+ 
+@@ -318,12 +324,21 @@ impl KumquatBuilder {
+         self
+     }
+ 
++    pub fn set_debug_handler(
++        mut self,
++        debug_handler: Option<RutabagaDebugHandler>,
++    ) -> KumquatBuilder {
++        self.debug_handler = debug_handler;
++        self
++    }
++
+     pub fn build(self) -> KumquatGpuResult<Kumquat> {
+         let connection_id: u64 = 0;
+         let mut wait_ctx = WaitContext::new()?;
+         let kumquat_gpu_opt: Option<KumquatGpu> = None;
+         let capset_names = self.capset_names_opt.unwrap_or_default();
+         let renderer_features = self.renderer_features_opt.unwrap_or_default();
++        let debug_handler = self.debug_handler;
+         let mut gpu_listener_opt: Option<Listener> = None;
+         let mut connections: Map<u64, KumquatConnection> = Default::default();
+ 
+@@ -356,6 +371,7 @@ impl KumquatBuilder {
+             kumquat_gpu_opt,
+             capset_names,
+             renderer_features,
++            debug_handler,
+             gpu_listener_opt,
+             gralloc_listener_opt,
+             connections,
+diff --git a/kumquat/server/src/kumquat_gpu/mod.rs b/kumquat/server/src/kumquat_gpu/mod.rs
+index cc3425b..993b614 100644
+--- a/kumquat/server/src/kumquat_gpu/mod.rs
++++ b/kumquat/server/src/kumquat_gpu/mod.rs
+@@ -28,6 +28,7 @@ use rutabaga_gfx::ResourceCreate3D;
+ use rutabaga_gfx::ResourceCreateBlob;
+ use rutabaga_gfx::Rutabaga;
+ use rutabaga_gfx::RutabagaBuilder;
++use rutabaga_gfx::RutabagaDebugHandler;
+ use rutabaga_gfx::RutabagaError;
+ use rutabaga_gfx::RutabagaFence;
+ use rutabaga_gfx::RutabagaFenceHandler;
+@@ -105,7 +106,11 @@ pub struct KumquatGpu {
+ }
+ 
+ impl KumquatGpu {
+-    pub fn new(capset_names: String, renderer_features: String) -> KumquatGpuResult<KumquatGpu> {
++    pub fn new(
++        capset_names: String,
++        renderer_features: String,
++        debug_handler: Option<RutabagaDebugHandler>,
++    ) -> KumquatGpuResult<KumquatGpu> {
+         let capset_mask = calculate_capset_mask(capset_names.as_str().split(":"));
+         if capset_mask == 0 {
+             return Err(MesaError::Unsupported.into());
+@@ -128,6 +133,7 @@ impl KumquatGpu {
+             .set_use_egl(true)
+             .set_wsi(RutabagaWsi::Surfaceless)
+             .set_renderer_features(renderer_features_opt)
++            .set_debug_handler(debug_handler)
+             .build()?;
+ 
+         Ok(KumquatGpu {
